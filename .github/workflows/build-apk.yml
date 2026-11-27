@@ -1,3 +1,4 @@
+
 name: Build SAJAD 2000 APK
 
 on:
@@ -10,28 +11,45 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.7"
 
       - name: Extract project
         run: |
           unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
           test -d source/SAJAD2000_Android
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
+      - name: Align Kotlin JVM target
+        run: |
+          cat > fix.gradle <<'EOF'
+          allprojects {
+            afterEvaluate {
+              tasks.matching {
+                it.name.toLowerCase().contains('kotlin')
+              }.configureEach {
+                if (it.hasProperty('kotlinOptions')) {
+                  it.kotlinOptions.jvmTarget = '1.8'
+                }
+              }
+            }
+          }
+          EOF
 
       - name: Build APK
-        run: gradle -p source/SAJAD2000_Android :app:assembleDebug
+        run: gradle -I fix.gradle -p source/SAJAD2000_Android :app:assembleDebug
 
       - name: Save APK
         uses: actions/upload-artifact@v4
