@@ -47,7 +47,7 @@ jobs:
          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
     kotlinOptions.jvmTarget = '17'
 }
-          EOF
+        EOF
 
       - name: Build APK
         run: gradle -I "$RUNNER_TEMP/fix.gradle" -p source/SAJAD2000_Android :app:assembleDebug
