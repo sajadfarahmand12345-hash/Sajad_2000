@@ -1,4 +1,3 @@
-
 name: Build SAJAD 2000 APK
 
 on:
@@ -32,7 +31,6 @@ jobs:
           unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
           test -d source/SAJAD2000_Android
 
-
       - name: Fix Java target
         run: |
           cat > "$RUNNER_TEMP/fix.gradle" <<'EOF'
@@ -43,11 +41,8 @@ jobs:
                 targetCompatibility = '17'
               }
             }
-         }
-         tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-    kotlinOptions.jvmTarget = '17'
-}
-        EOF
+          }
+          EOF
 
       - name: Build APK
         run: gradle -I "$RUNNER_TEMP/fix.gradle" -p source/SAJAD2000_Android :app:assembleDebug
@@ -56,4 +51,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SAJAD-2000-APK
-          path: source/SAJAD2000_Android/app/build/outputs/apk/debug/app-debug.apk
+          path: source/SAJAD2000_Android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
