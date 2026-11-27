@@ -32,17 +32,22 @@ jobs:
           unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
           test -d source/SAJAD2000_Android
 
+
       - name: Fix Java target
         run: |
-          printf '%s\n' \
-            'allprojects {' \
-            '  afterEvaluate {' \
-            '    tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {' \
-            "      sourceCompatibility = '17'" \
-            "      targetCompatibility = '17'" \
-            '    }' \
-            '  }' \
-            '}' > "$RUNNER_TEMP/fix.gradle"
+          cat > "$RUNNER_TEMP/fix.gradle" <<'EOF'
+          gradle.projectsEvaluated {
+            allprojects {
+              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                sourceCompatibility = '17'
+                targetCompatibility = '17'
+              }
+            }
+         }
+         tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+    kotlinOptions.jvmTarget = '17'
+}
+          EOF
 
       - name: Build APK
         run: gradle -I "$RUNNER_TEMP/fix.gradle" -p source/SAJAD2000_Android :app:assembleDebug
