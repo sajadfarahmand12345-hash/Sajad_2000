@@ -33,7 +33,7 @@ jobs:
           test -d source/SAJAD2000_Android
 
       - name: Align Kotlin JVM target
-        run: |
+        run: gradle -I "$GITHUB_WORKSPACE/fix.gradle" -p source/SAJAD2000_Android :app:assembleDebug
           cat > fix.gradle <<'EOF'
           allprojects {
             afterEvaluate {
@@ -49,7 +49,7 @@ jobs:
           EOF
 
       - name: Build APK
-        run: gradle -I fix.gradle -p source/SAJAD2000_Android :app:assembleDebug
+        run: 
 
       - name: Save APK
         uses: actions/upload-artifact@v4
