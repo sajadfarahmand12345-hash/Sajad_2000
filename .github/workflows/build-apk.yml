@@ -32,24 +32,12 @@ jobs:
           unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
           test -d source/SAJAD2000_Android
 
-      - name: Align Kotlin JVM target
-        run: gradle -I "$GITHUB_WORKSPACE/fix.gradle" -p source/SAJAD2000_Android :app:assembleDebug
-          cat > fix.gradle <<'EOF'
-          allprojects {
-            afterEvaluate {
-              tasks.matching {
-                it.name.toLowerCase().contains('kotlin')
-              }.configureEach {
-                if (it.hasProperty('kotlinOptions')) {
-                  it.kotlinOptions.jvmTarget = '1.8'
-                }
-              }
-            }
-          }
-          EOF
+      - name: Fix Java compatibility
+        run: |
+          find source/SAJAD2000_Android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) -exec sed -i 's/VERSION_1_8/VERSION_17/g' {} +
 
       - name: Build APK
-        run: 
+        run: gradle -p source/SAJAD2000_Android :app:assembleDebug
 
       - name: Save APK
         uses: actions/upload-artifact@v4
