@@ -23,7 +23,7 @@ jobs:
           java-version: "17"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
@@ -32,12 +32,20 @@ jobs:
           unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
           test -d source/SAJAD2000_Android
 
-      - name: Fix Java compatibility
+      - name: Fix Java target
         run: |
-          find source/SAJAD2000_Android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) -exec sed -i 's/VERSION_1_8/VERSION_17/g' {} +
+          printf '%s\n' \
+            'allprojects {' \
+            '  afterEvaluate {' \
+            '    tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {' \
+            "      sourceCompatibility = '17'" \
+            "      targetCompatibility = '17'" \
+            '    }' \
+            '  }' \
+            '}' > "$RUNNER_TEMP/fix.gradle"
 
       - name: Build APK
-        run: gradle -p source/SAJAD2000_Android :app:assembleDebug
+        run: gradle -I "$RUNNER_TEMP/fix.gradle" -p source/SAJAD2000_Android :app:assembleDebug
 
       - name: Save APK
         uses: actions/upload-artifact@v4
