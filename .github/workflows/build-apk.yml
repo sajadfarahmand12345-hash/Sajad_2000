@@ -61,3 +61,5 @@ jobs:
         with:
           name: SAJAD2000-APK
           path: source/SAJAD2000_Android/app/build/outputs/apk/debug/*.apk
+
+# Source inspection refresh: verify overlay, OCR, and history implementation.
