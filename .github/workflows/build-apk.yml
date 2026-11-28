@@ -25,24 +25,14 @@ jobs:
 
       - name: Fix JVM targets
         run: |
-          cat > "$RUNNER_TEMP/fix.gradle" <<'EOF'
-          allprojects {
-              afterEvaluate {
-                  tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-                      sourceCompatibility = "17"
-                      targetCompatibility = "17"
-                  }
-                  tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
-                      kotlinOptions.jvmTarget = "17"
-                  }
-              }
-          }
-          EOF
+          sed -i 's/jvmTarget = "1.8"/jvmTarget = "17"/g' source/SAJAD2000_Android/app/build.gradle.kts
+          sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' source/SAJAD2000_Android/app/build.gradle.kts
+          sed -i 's/JavaVersion.VERSION_8/JavaVersion.VERSION_17/g' source/SAJAD2000_Android/app/build.gradle.kts
 
       - name: Build APK
         run: |
           cd source/SAJAD2000_Android
-          gradle -I "$RUNNER_TEMP/fix.gradle" :app:assembleDebug
+          gradle :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
