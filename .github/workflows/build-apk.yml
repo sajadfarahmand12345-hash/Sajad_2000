@@ -23,16 +23,23 @@ jobs:
           mkdir source
           unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
 
-      - name: Fix JVM targets
+      - name: Fix Java target
         run: |
-          sed -i 's/jvmTarget = "1.8"/jvmTarget = "17"/g' source/SAJAD2000_Android/app/build.gradle.kts
-          sed -i 's/JavaVersion.VERSION_1_8/JavaVersion.VERSION_17/g' source/SAJAD2000_Android/app/build.gradle.kts
-          sed -i 's/JavaVersion.VERSION_8/JavaVersion.VERSION_17/g' source/SAJAD2000_Android/app/build.gradle.kts
+          cat > "$RUNNER_TEMP/fix.gradle" <<'EOF'
+          import org.gradle.api.tasks.compile.JavaCompile
+
+          allprojects {
+              tasks.withType(JavaCompile).configureEach {
+                  sourceCompatibility = "17"
+                  targetCompatibility = "17"
+              }
+          }
+          EOF
 
       - name: Build APK
         run: |
           cd source/SAJAD2000_Android
-          gradle :app:assembleDebug
+          gradle -I "$RUNNER_TEMP/fix.gradle" :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
