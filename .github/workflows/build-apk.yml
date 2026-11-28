@@ -24,6 +24,13 @@ jobs:
           mkdir source
           unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
 
+      - name: Inspect Android source
+        run: |
+          echo '=== SOURCE FILES ==='
+          find source/SAJAD2000_Android/app/src -maxdepth 6 -type f -print
+          echo '=== OVERLAY / CAPTURE IMPLEMENTATION ==='
+          grep -RniE 'SYSTEM_ALERT_WINDOW|MediaProjection|CaptureService|WindowManager|TYPE_APPLICATION_OVERLAY|overlay|ضریب' source/SAJAD2000_Android/app/src || true
+
       - name: Fix Java and Kotlin targets
         run: |
           cat > "$RUNNER_TEMP/fix.gradle" <<'EOF'
