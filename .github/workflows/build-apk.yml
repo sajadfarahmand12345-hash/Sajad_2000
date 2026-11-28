@@ -28,6 +28,14 @@ jobs:
         run: |
           echo '=== SOURCE FILES ==='
           find source/SAJAD2000_Android/app/src -maxdepth 6 -type f -print
+          echo '=== MAIN ACTIVITY ==='
+          cat source/SAJAD2000_Android/app/src/main/java/com/sajad2000/app/MainActivity.kt
+          echo '=== CAPTURE SERVICE ==='
+          cat source/SAJAD2000_Android/app/src/main/java/com/sajad2000/app/CaptureService.kt
+          echo '=== MANIFEST ==='
+          cat source/SAJAD2000_Android/app/src/main/AndroidManifest.xml
+          echo '=== APP GRADLE ==='
+          cat source/SAJAD2000_Android/app/build.gradle.kts
           echo '=== OVERLAY / CAPTURE IMPLEMENTATION ==='
           grep -RniE 'SYSTEM_ALERT_WINDOW|MediaProjection|CaptureService|WindowManager|TYPE_APPLICATION_OVERLAY|overlay|ضریب' source/SAJAD2000_Android/app/src || true
 
