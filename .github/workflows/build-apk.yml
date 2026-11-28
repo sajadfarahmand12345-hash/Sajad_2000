@@ -23,6 +23,7 @@ jobs:
         run: |
           mkdir source
           unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
+          if [ -d android-overrides ]; then cp -R android-overrides/. source/SAJAD2000_Android/; fi
 
       - name: Inspect Android source
         run: |
