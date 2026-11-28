@@ -1,11 +1,10 @@
-
 name: Build SAJAD 2000 APK
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - "SAJAD2000_Android_Source_FIXED.zip"
+      - "**.zip"
       - ".github/workflows/build-apk.yml"
 
 jobs:
@@ -20,37 +19,12 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.7"
-
-      - name: Extract project
-        run: |
-          unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
-          test -d source/SAJAD2000_Android
-
-      - name: Fix Java target
-        run: |
-          cat > "$RUNNER_TEMP/fix.gradle" <<'EOF'
-          gradle.projectsEvaluated {
-            allprojects {
-              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-                sourceCompatibility = '17'
-                targetCompatibility = '17'
-              }
-            }
-          }
-          EOF
+          java-version: 17
 
       - name: Build APK
-        run: gradle -I "$RUNNER_TEMP/fix.gradle" -p source/SAJAD2000_Android :app:assembleDebug
-
-      - name: Save APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: SAJAD-2000-APK
-          path: source/SAJAD2000_Android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+        run: |
+          mkdir source
+          unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
+          find source -name gradlew -exec chmod +x {} \;
+          cd source/SAJAD2000_Android
+          gradle :app:assembleDebug
