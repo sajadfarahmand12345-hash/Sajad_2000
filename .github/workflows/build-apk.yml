@@ -1,3 +1,4 @@
+
 name: Build SAJAD 2000 APK
 
 on:
@@ -23,15 +24,14 @@ jobs:
           mkdir source
           unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
 
-      - name: Fix Java target
+      - name: Fix Java and Kotlin targets
         run: |
           cat > "$RUNNER_TEMP/fix.gradle" <<'EOF'
-          import org.gradle.api.tasks.compile.JavaCompile
-
           allprojects {
-              tasks.withType(JavaCompile).configureEach {
-                  sourceCompatibility = "17"
-                  targetCompatibility = "17"
+              tasks.configureEach {
+                  if (name.endsWith("Kotlin")) {
+                      kotlinOptions.jvmTarget = "1.8"
+                  }
               }
           }
           EOF
