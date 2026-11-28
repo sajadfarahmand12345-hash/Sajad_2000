@@ -23,13 +23,18 @@ jobs:
           mkdir source
           unzip -o SAJAD2000_Android_Source_FIXED.zip -d source
 
-      - name: Fix Java target
+      - name: Fix JVM targets
         run: |
           cat > "$RUNNER_TEMP/fix.gradle" <<'EOF'
           allprojects {
-              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
-                  sourceCompatibility = "17"
-                  targetCompatibility = "17"
+              afterEvaluate {
+                  tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                      sourceCompatibility = "17"
+                      targetCompatibility = "17"
+                  }
+                  tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+                      kotlinOptions.jvmTarget = "17"
+                  }
               }
           }
           EOF
