@@ -369,7 +369,7 @@ class CaptureService : Service() {
         allMultipliers.add(number)
         // Append-only storage keeps the full history across app/process restarts.
         try {
-            historyFile.appendText(String.format(Locale.US, "%.4f", number) + "\\n")
+            historyFile.appendText(String.format(Locale.US, "%.4f", number) + "\n")
         } catch (_: Exception) {
             // Keep the in-memory result usable even if storage is temporarily unavailable.
         }
