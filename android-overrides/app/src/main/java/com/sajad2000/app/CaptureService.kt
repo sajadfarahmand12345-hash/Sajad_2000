@@ -402,22 +402,7 @@ class CaptureService : Service() {
         val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
         val entries = try { org.json.JSONArray(prefs.getString("entries", "[]")) } catch (_: Exception) { org.json.JSONArray() }
         entries.put(org.json.JSONObject().put("value", String.format(Locale.US, "%.2fx", number)).put("time", System.currentTimeMillis()))
-        val pendingGuess = prefs.getString("pending_guess", null)
-        val edit = prefs.edit().putString("entries", entries.toString())
-        if (!pendingGuess.isNullOrBlank()) {
-            val guessed = pendingGuess.removeSuffix("x").toDoubleOrNull()
-            if (guessed != null) {
-                val difference = kotlin.math.abs(guessed - number)
-                val status = if (difference < 0.01) "حدس تو دقیق بود!" else
-                    "نتیجه حدس تو: ${String.format(Locale.US, "%.2fx", guessed)} | واقعی: ${String.format(Locale.US, "%.2fx", number)} | اختلاف: ${String.format(Locale.US, "%.2f", difference)}"
-                edit.putString("guess_status", status)
-                    .putString("last_guess_result", org.json.JSONObject()
-                        .put("guess", guessed).put("actual", number)
-                        .put("difference", difference).put("time", System.currentTimeMillis()).toString())
-                    .remove("pending_guess")
-            }
-        }
-        edit.apply()
+        prefs.edit().putString("entries", entries.toString()).apply()
     }
 
     private fun stopCapture() {
