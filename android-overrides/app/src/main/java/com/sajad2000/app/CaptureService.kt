@@ -53,9 +53,11 @@ class CaptureService : Service() {
     private var overlay: TextView? = null
     private var overlayParams: WindowManager.LayoutParams? = null
     private var lastValue = ""
+    private var pendingValue = ""
+    private var pendingCount = 0
     private val busy = AtomicBoolean(false)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
-    private val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,4}[.,][0-9]{1,2})\\s*[xX×]?(?![0-9])|(?<![0-9])([0-9]{1,4})\\s*[xX×](?![a-zA-Z])")
+    private val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,4}(?:[.,][0-9]{1,2})?)\\s*[xX×](?![a-zA-Z])")
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -213,20 +215,32 @@ class CaptureService : Service() {
         try {
             recognizer.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { result ->
-                // lineSequence() splits real OCR lines (String.split("\\n") does not).
+                // Accept only explicit multiplier tokens and require three
+                // consecutive matching OCR frames before saving a value.
+                var detected: String? = null
                 for (line in result.text.lineSequence()) {
                     val matcher = numberPattern.matcher(line.replace(',', '.'))
                     while (matcher.find()) {
-                        val token = (matcher.group(1) ?: matcher.group(2)) ?: continue
+                        val token = matcher.group(1) ?: continue
                         val value = token.replace(',', '.').toDoubleOrNull() ?: continue
                         if (value < 1.0 || value > 10000.0) continue
-                        val normalized = String.format(Locale.US, "%.2fx", value)
-                        if (normalized != lastValue) {
-                            lastValue = normalized
-                            saveValue(normalized)
-                            updateOverlay(normalized)
-                        }
+                        detected = String.format(Locale.US, "%.2fx", value)
                     }
+                }
+                if (detected == null) {
+                    pendingValue = ""
+                    pendingCount = 0
+                } else if (detected == pendingValue) {
+                    pendingCount++
+                } else {
+                    pendingValue = detected
+                    pendingCount = 1
+                }
+
+                if (detected != null && pendingCount >= 3 && detected != lastValue) {
+                    lastValue = detected
+                    saveValue(detected)
+                    updateOverlay(detected)
                 }
             }
             .addOnCompleteListener {
