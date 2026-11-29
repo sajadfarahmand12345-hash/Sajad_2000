@@ -94,8 +94,7 @@ class CaptureService : Service() {
     }
 
     private fun startCapture(resultCode: Int, data: Intent) {
-        allMultipliers.clear()
-        getSharedPreferences("sajad_history", MODE_PRIVATE).edit().remove("entries").apply()
+        loadSavedHistory()
         previousHistoryRow = emptyList()
         if (Settings.canDrawOverlays(this)) showOverlay()
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -362,6 +361,17 @@ class CaptureService : Service() {
         return newlyAdded.last()
     }
 
+    private fun loadSavedHistory() {
+        allMultipliers.clear()
+        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
+        val entries = try { org.json.JSONArray(prefs.getString("entries", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        for (i in 0 until entries.length()) {
+            val item = entries.optJSONObject(i) ?: continue
+            val value = item.optString("value").replace("x", "").replace(",", ".").toDoubleOrNull() ?: continue
+            if (value in 0.0..10000.0) allMultipliers.add(value)
+        }
+    }
+
     private fun appendHistoryValue(raw: String) {
         val number = raw.replace("x", "").replace(",", ".").toDoubleOrNull() ?: return
         if (number < 0.0 || number > 10000.0) return
@@ -374,8 +384,7 @@ class CaptureService : Service() {
     }
 
     private fun stopCapture() {
-        getSharedPreferences("sajad_history", MODE_PRIVATE).edit().remove("entries").apply()
-        allMultipliers.clear()
+        // Keep saved history when capture stops; the next session resumes from it.
         previousHistoryRow = emptyList()
         display?.release(); display = null
         reader?.close(); reader = null
