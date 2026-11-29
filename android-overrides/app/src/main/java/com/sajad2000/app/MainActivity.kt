@@ -133,6 +133,14 @@ class MainActivity : Activity() {
             out.append(item.optString("value")).append("    ")
                 .append(dateFormat.format(Date(item.optLong("time")))).append('\n')
         }
-        historyView.text = out.toString()
+        val historyText = out.toString()
+        val styled = android.text.SpannableString(historyText)
+        val matcher = Regex("[0-9]+(?:\\.[0-9]+)?x")
+        matcher.findAll(historyText).forEach { match ->
+            val number = match.value.removeSuffix("x").toDoubleOrNull() ?: return@forEach
+            val color = if (number >= 1.70) Color.GREEN else Color.RED
+            styled.setSpan(android.text.style.ForegroundColorSpan(color), match.range.first, match.range.last + 1, 0)
+        }
+        historyView.text = styled
     }
 }
