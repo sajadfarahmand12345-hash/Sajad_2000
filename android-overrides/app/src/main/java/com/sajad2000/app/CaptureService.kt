@@ -316,32 +316,35 @@ class CaptureService : Service() {
             else row.add(token)
         }
         val candidate = rows.filter { it.size >= 4 }.maxByOrNull { it.size } ?: return emptyList()
-        return candidate.sortedBy { it.x }.map { it.value }
+        // Read right-to-left: oldest at the right edge, newest at the left edge.
+        return candidate.sortedByDescending { it.x }.map { it.value }
     }
 
     // Store rounds chronologically while recognizing the visible row newest-first.
     private fun processHistoryRow(row: List<String>): String? {
+        // row is ordered right-to-left: oldest visible result first, newest last.
         if (row.size < 4) return null
         val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
         val oldRaw = prefs.getString("row_snapshot", "") ?: ""
         val previous = oldRaw.split("|").filter { it.isNotBlank() }
         if (previous.isEmpty()) {
-            row.asReversed().forEach { saveValue(it) }
+            row.forEach { saveValue(it) }
             prefs.edit().putString("row_snapshot", row.joinToString("|")).apply()
-            return row.firstOrNull()
+            return row.lastOrNull()
         }
         if (previous == row) return null
         var overlap = 0
         for (count in minOf(previous.size, row.size) downTo 2) {
-            if (row.takeLast(count) == previous.take(count)) { overlap = count; break }
+            if (row.take(count) == previous.takeLast(count)) { overlap = count; break }
         }
         if (overlap == 0) return null
-        val newlyAdded = row.dropLast(overlap)
+        val newlyAdded = row.drop(overlap)
         if (newlyAdded.isEmpty()) return null
-        newlyAdded.asReversed().forEach { saveValue(it) }
+        newlyAdded.forEach { saveValue(it) }
         prefs.edit().putString("row_snapshot", row.joinToString("|")).apply()
-        return newlyAdded.first()
+        return newlyAdded.last()
     }
+
     private fun saveValue(value: String) {
         val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
         val entries = try { JSONArray(prefs.getString("entries", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
