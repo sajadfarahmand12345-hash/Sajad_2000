@@ -199,12 +199,16 @@ class CaptureService : Service() {
         label.post {
             val display = "تشخیص: $value  |  پیشنهاد: ${estimate.first}  |  تحلیل: ${estimate.second}"
             val styled = SpannableString(display)
-            val start = display.indexOf(estimate.first)
-            if (start >= 0 && estimate.second >= 10) {
-                val n = estimate.first.removeSuffix("x").toDoubleOrNull() ?: 0.0
-                val color = if (n >= 1.70) Color.GREEN else Color.RED
-                styled.setSpan(ForegroundColorSpan(color), start, start + estimate.first.length, 0)
+            fun colorMultiplier(token: String, marker: String) {
+                val start = display.indexOf(marker + token)
+                val n = token.removeSuffix("x").toDoubleOrNull() ?: return
+                if (start >= 0) {
+                    val color = if (n >= 1.70) Color.GREEN else Color.RED
+                    styled.setSpan(ForegroundColorSpan(color), start + marker.length, start + marker.length + token.length, 0)
+                }
             }
+            colorMultiplier(value, "تشخیص: ")
+            if (estimate.second >= 10) colorMultiplier(estimate.first, "پیشنهاد: ")
             label.text = styled
         }
     }
