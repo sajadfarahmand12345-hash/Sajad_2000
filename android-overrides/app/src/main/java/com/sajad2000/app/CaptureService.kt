@@ -30,8 +30,6 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
@@ -59,6 +57,9 @@ class CaptureService : Service() {
     private var missingCount = 0
     private var savedCurrentDisplay = false
     private var lastOcrPreview = ""
+    // Keep only the latest ten confirmed history values in RAM; nothing is persisted.
+    private val recentMultipliers = mutableListOf<Double>()
+    private var previousHistoryRow: List<String> = emptyList()
     private val busy = AtomicBoolean(false)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,5}(?:[.,]\\s*[0-9]{1,4})?)\\s*[xX×](?![a-zA-Z])", Pattern.CASE_INSENSITIVE)
@@ -90,6 +91,10 @@ class CaptureService : Service() {
     }
 
     private fun startCapture(resultCode: Int, data: Intent) {
+        recentMultipliers.clear()
+        previousHistoryRow = emptyList()
+        // Remove history left by older app versions; this version works in memory only.
+        getSharedPreferences("sajad_history", MODE_PRIVATE).edit().clear().apply()
         if (Settings.canDrawOverlays(this)) showOverlay()
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = manager.getMediaProjection(resultCode, data)
@@ -164,23 +169,11 @@ class CaptureService : Service() {
     }
 
     private fun estimateFromHistory(): Pair<String, Int> {
-        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
-        val entries = try { JSONArray(prefs.getString("entries", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
-        // Recalculate from the complete saved history after every newly confirmed round.
-        val values = mutableListOf<Double>()
-        for (i in 0 until entries.length()) {
-            val raw = entries.optJSONObject(i)?.optString("value") ?: continue
-            val number = raw.replace("x", "").replace(",", ".").toDoubleOrNull() ?: continue
-            if (number >= 1.0 && number <= 10000.0) values.add(number)
-        }
+        val values = recentMultipliers
         if (values.size < 10) return Pair("در انتظار ۱۰ ضریب واقعی", values.size)
+        // A transparent baseline: median of the rolling ten-result window.
         val sorted = values.sorted()
-        val middle = sorted.size / 2
-        val median = if (sorted.size % 2 == 0) {
-            (sorted[middle - 1] + sorted[middle]) / 2.0
-        } else {
-            sorted[middle]
-        }
+        val median = (sorted[4] + sorted[5]) / 2.0
         return Pair(String.format(Locale.US, "%.2fx", median), values.size)
     }
 
@@ -189,9 +182,9 @@ class CaptureService : Service() {
         val estimate = estimateFromHistory()
         label.post {
             label.text = if (estimate.second < 10) {
-                "SAJAD 2000\\nآخرین ضریب ثبت‌شده: $value\\nدر حال جمع‌آوری داده واقعی\\n${estimate.second}/10 ضریب؛ ${10 - estimate.second} ضریب تا شروع تحلیل"
+                "SAJAD 2000\\nآخرین ضریب: $value\\nدر حال جمع‌آوری ۱۰ ضریب اولیه\\n${estimate.second}/10"
             } else {
-                "SAJAD 2000\\nآخرین ضریب ثبت‌شده: $value\\nپیشنهاد آماری دور بعد: ${estimate.first}\\nتحلیل بر پایه ${estimate.second} نتیجه ذخیره‌شده؛ تضمینی نیست"
+                "SAJAD 2000\\nآخرین ضریب: $value\\nحدس آماری دور بعد: ${estimate.first}\\nتحلیل مداوم با ۱۰ ضریب آخر"
             }
         }
     }
@@ -320,39 +313,42 @@ class CaptureService : Service() {
         return candidate.sortedByDescending { it.x }.map { it.value }
     }
 
-    // Store rounds chronologically while recognizing the visible row newest-first.
+    // Row is ordered oldest-to-newest (right edge to left edge on the game screen).
+    // Keep a rolling window of ten values in memory only.
     private fun processHistoryRow(row: List<String>): String? {
-        // row is ordered right-to-left: oldest visible result first, newest last.
         if (row.size < 4) return null
-        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
-        val oldRaw = prefs.getString("row_snapshot", "") ?: ""
-        val previous = oldRaw.split("|").filter { it.isNotBlank() }
-        if (previous.isEmpty()) {
-            row.forEach { saveValue(it) }
-            prefs.edit().putString("row_snapshot", row.joinToString("|")).apply()
+        if (previousHistoryRow.isEmpty()) {
+            previousHistoryRow = row.toList()
+            row.takeLast(10).forEach { raw ->
+                raw.replace("x", "").replace(",", ".").toDoubleOrNull()?.let { number ->
+                    if (number >= 0.0 && number <= 10000.0) recentMultipliers.add(number)
+                }
+            }
             return row.lastOrNull()
         }
-        if (previous == row) return null
+        if (previousHistoryRow == row) return null
+
         var overlap = 0
-        for (count in minOf(previous.size, row.size) downTo 2) {
-            if (row.take(count) == previous.takeLast(count)) { overlap = count; break }
+        for (count in minOf(previousHistoryRow.size, row.size) downTo 2) {
+            if (row.take(count) == previousHistoryRow.takeLast(count)) {
+                overlap = count
+                break
+            }
         }
         if (overlap == 0) return null
+
         val newlyAdded = row.drop(overlap)
         if (newlyAdded.isEmpty()) return null
-        newlyAdded.forEach { saveValue(it) }
-        prefs.edit().putString("row_snapshot", row.joinToString("|")).apply()
+        newlyAdded.forEach { raw ->
+            raw.replace("x", "").replace(",", ".").toDoubleOrNull()?.let { number ->
+                if (number >= 0.0 && number <= 10000.0) {
+                    recentMultipliers.add(number)
+                    while (recentMultipliers.size > 10) recentMultipliers.removeAt(0)
+                }
+            }
+        }
+        previousHistoryRow = row.toList()
         return newlyAdded.last()
-    }
-
-    private fun saveValue(value: String) {
-        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
-        val entries = try { JSONArray(prefs.getString("entries", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
-        // Identical multipliers may occur in consecutive rounds; each confirmed
-        // round is a separate history entry, so do not deduplicate by value.
-        entries.put(JSONObject().put("value", value).put("time", System.currentTimeMillis()))
-        // Keep the complete local history; do not silently discard old rounds.
-        prefs.edit().putString("entries", entries.toString()).apply()
     }
 
     private fun stopCapture() {
