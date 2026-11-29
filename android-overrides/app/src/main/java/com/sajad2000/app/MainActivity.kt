@@ -82,6 +82,11 @@ class MainActivity : Activity() {
         layout.addView(stop); layout.addView(refresh); layout.addView(clear)
         layout.addView(disclaimer); layout.addView(scroll)
         setContentView(layout)
+        // Start each fresh app launch with an empty history. Activity recreation
+        // (for example, a configuration change) keeps the current session intact.
+        if (savedInstanceState == null) {
+            getSharedPreferences("sajad_history", MODE_PRIVATE).edit().remove("entries").apply()
+        }
         showHistory()
     }
 
