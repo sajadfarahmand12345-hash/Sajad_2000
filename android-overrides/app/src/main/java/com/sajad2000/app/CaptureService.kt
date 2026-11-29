@@ -167,18 +167,22 @@ class CaptureService : Service() {
             val number = raw.replace("x", "").replace(",", ".").toDoubleOrNull() ?: continue
             if (number >= 1.0 && number <= 10000.0) values.add(number)
         }
-        if (values.isEmpty()) return Pair("داده کافی نیست", 0)
-        values.sort()
-        val middle = values.size / 2
-        val median = if (values.size % 2 == 0) (values[middle - 1] + values[middle]) / 2.0 else values[middle]
-        return Pair(String.format(Locale.US, "%.2fx", median), values.size)
+        if (values.size < 10) return Pair("در انتظار ۱۰ ضریب واقعی", values.size)
+        val recent = values.takeLast(10).sorted()
+        val middle = recent.size / 2
+        val median = (recent[middle - 1] + recent[middle]) / 2.0
+        return Pair(String.format(Locale.US, "%.2fx", median), 10)
     }
 
     private fun updateOverlay(value: String) {
         val label = overlay ?: return
         val estimate = estimateFromHistory()
         label.post {
-            label.text = "SAJAD 2000\nآخرین ضریب: $value\nعدد مرجع آماری دور بعد: ${estimate.first}\nبر پایه ${estimate.second} ضریب اخیر؛ تضمینی نیست"
+            label.text = if (estimate.second < 10) {
+                "SAJAD 2000\\nآخرین ضریب ثبت‌شده: $value\\nدر حال جمع‌آوری داده واقعی\\n${estimate.second}/10 ضریب؛ ${10 - estimate.second} ضریب تا شروع تحلیل"
+            } else {
+                "SAJAD 2000\\nآخرین ضریب ثبت‌شده: $value\\nمرجع آماری دور بعد: ${estimate.first}\\nبر پایه ۱۰ ضریب اخیر؛ تضمینی نیست"
+            }
         }
     }
     private fun processImage(mediaImage: Image) {
