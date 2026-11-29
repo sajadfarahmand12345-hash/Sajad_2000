@@ -55,6 +55,8 @@ class CaptureService : Service() {
     private var lastValue = ""
     private var pendingValue = ""
     private var pendingCount = 0
+    private var missingCount = 0
+    private var savedCurrentDisplay = false
     private val busy = AtomicBoolean(false)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,4}(?:[.,][0-9]{1,2})?)\\s*[xX×](?![a-zA-Z])")
@@ -234,14 +236,23 @@ class CaptureService : Service() {
                 if (detected == null) {
                     pendingValue = ""
                     pendingCount = 0
-                } else if (detected == pendingValue) {
-                    pendingCount++
+                    missingCount++
+                    // Treat a new result as a new round only after the multiplier
+                    // has disappeared from several consecutive OCR frames.
+                    if (missingCount >= 3) savedCurrentDisplay = false
                 } else {
-                    pendingValue = detected
-                    pendingCount = 1
+                    missingCount = 0
+                    if (detected == pendingValue) {
+                        pendingCount++
+                    } else {
+                        pendingValue = detected
+                        pendingCount = 1
+                        savedCurrentDisplay = false
+                    }
                 }
 
-                if (detected != null && pendingCount >= 3 && detected != lastValue) {
+                if (detected != null && pendingCount >= 3 && !savedCurrentDisplay) {
+                    savedCurrentDisplay = true
                     lastValue = detected
                     saveValue(detected)
                     updateOverlay(detected)
@@ -261,8 +272,8 @@ class CaptureService : Service() {
     private fun saveValue(value: String) {
         val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
         val entries = try { JSONArray(prefs.getString("entries", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
-        val last = if (entries.length() > 0) entries.optJSONObject(entries.length() - 1) else null
-        if (last?.optString("value") == value) return
+        // Identical multipliers may occur in consecutive rounds; each confirmed
+        // round is a separate history entry, so do not deduplicate by value.
         entries.put(JSONObject().put("value", value).put("time", System.currentTimeMillis()))
         while (entries.length() > 200) entries.remove(0)
         prefs.edit().putString("entries", entries.toString()).apply()
