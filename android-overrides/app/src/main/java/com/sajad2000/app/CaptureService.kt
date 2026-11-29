@@ -156,11 +156,29 @@ class CaptureService : Service() {
         } catch (_: Exception) { overlay = null }
     }
 
-    private fun updateOverlay(value: String) {
-        val label = overlay ?: return
-        label.post { label.text = "SAJAD 2000\nآخرین ضریب: $value\nبرای جابه‌جایی لمس کن" }
+    private fun estimateFromHistory(): Pair<String, Int> {
+        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
+        val entries = try { JSONArray(prefs.getString("entries", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val values = mutableListOf<Double>()
+        for (i in maxOf(0, entries.length() - 10) until entries.length()) {
+            val raw = entries.optJSONObject(i)?.optString("value") ?: continue
+            val number = raw.replace("x", "").replace(",", ".").toDoubleOrNull() ?: continue
+            if (number >= 1.0 && number <= 10000.0) values.add(number)
+        }
+        if (values.isEmpty()) return Pair("داده کافی نیست", 0)
+        values.sort()
+        val middle = values.size / 2
+        val median = if (values.size % 2 == 0) (values[middle - 1] + values[middle]) / 2.0 else values[middle]
+        return Pair(String.format(Locale.US, "%.2fx", median), values.size)
     }
 
+    private fun updateOverlay(value: String) {
+        val label = overlay ?: return
+        val estimate = estimateFromHistory()
+        label.post {
+            label.text = "SAJAD 2000\nآخرین ضریب: $value\nعدد مرجع آماری دور بعد: ${estimate.first}\nبر پایه ${estimate.second} ضریب اخیر؛ تضمینی نیست"
+        }
+    }
     private fun processImage(mediaImage: Image) {
         // ImageReader rows may contain padding; copy the padded frame before cropping.
         val bitmap = try {
