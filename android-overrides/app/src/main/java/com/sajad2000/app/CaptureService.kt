@@ -59,8 +59,7 @@ class CaptureService : Service() {
     private var missingCount = 0
     private var savedCurrentDisplay = false
     private var lastOcrPreview = ""
-    // Complete history is appended to disk; the in-memory list is used for analysis.
-    // Unlimited history for this capture session only; cleared when capture starts.
+    // Complete detected history is persisted; the in-memory list is loaded at capture start.
     private val allMultipliers = mutableListOf<Double>()
     private var previousHistoryRow: List<String> = emptyList()
     private val busy = AtomicBoolean(false)
@@ -303,25 +302,26 @@ class CaptureService : Service() {
 
     private data class HistoryToken(val y: Int, val x: Int, val value: String)
 
-    // Newest multiplier is at the far left; older results continue to the right.
+    // Extract explicit multiplier labels (number followed by x), not unrelated UI numbers.
+    // The newest multiplier is at the far left; older results continue to the right.
     private fun extractHistoryRow(result: Text): List<String> {
         val tokens = mutableListOf<HistoryToken>()
         for (block in result.textBlocks) {
             for (line in block.lines) {
                 val bounds = line.boundingBox ?: continue
                 val source = line.text.replace(',', '.')
-                val matcher = historyNumberPattern.matcher(source)
+                val matcher = numberPattern.matcher(source)
                 while (matcher.find()) {
-                    val value = matcher.group(1)?.replace(',', '.') ?: continue
+                    val value = matcher.group(1)?.replace(" ", "") ?: continue
                     val number = value.toDoubleOrNull() ?: continue
-                    if (number < 0.0 || number > 10000.0) continue
+                    if (number < 1.0 || number > 10000.0) continue
                     val fraction = matcher.start().toFloat() / maxOf(1, source.length)
                     val x = bounds.left + (bounds.width() * fraction).toInt()
                     tokens.add(HistoryToken(bounds.centerY(), x, String.format(Locale.US, "%.2fx", number)))
                 }
             }
         }
-        if (tokens.size < 4) return emptyList()
+        if (tokens.isEmpty()) return emptyList()
         val sortedByY = tokens.sortedBy { it.y }
         val rows = mutableListOf<MutableList<HistoryToken>>()
         for (token in sortedByY) {
@@ -329,15 +329,15 @@ class CaptureService : Service() {
             if (row == null || token.y - row.map { it.y }.average() > 42.0) rows.add(mutableListOf(token))
             else row.add(token)
         }
-        val candidate = rows.filter { it.size >= 4 }.maxByOrNull { it.size } ?: return emptyList()
-        // Read right-to-left: oldest at the right edge, newest at the left edge.
+        val candidate = rows.maxByOrNull { it.size } ?: return emptyList()
+        // Preserve the ten (or more, when visible) multipliers shown by the game.
         return candidate.sortedByDescending { it.x }.map { it.value }
     }
 
     // Row is ordered oldest-to-newest (right edge to left edge on the game screen).
     // Keep all detected values for the current capture session.
     private fun processHistoryRow(row: List<String>): String? {
-        if (row.size < 4) return null
+        if (row.isEmpty()) return null
         if (previousHistoryRow.isEmpty()) {
             // On a resumed session, the visible row may already be in saved history.
             // Match its oldest-to-newest prefix against the persisted tail to avoid duplicates.
@@ -364,7 +364,7 @@ class CaptureService : Service() {
         if (previousHistoryRow == row) return null
 
         var overlap = 0
-        for (count in minOf(previousHistoryRow.size, row.size) downTo 2) {
+        for (count in minOf(previousHistoryRow.size, row.size) downTo 1) {
             if (row.take(count) == previousHistoryRow.takeLast(count)) {
                 overlap = count
                 break
@@ -393,7 +393,7 @@ class CaptureService : Service() {
     private fun appendHistoryValue(raw: String) {
         val number = raw.replace("x", "").replace(",", ".").toDoubleOrNull() ?: return
         if (number < 0.0 || number > 10000.0) return
-        // Session history is cleared when capture stops or restarts.
+        // Persist every newly detected historical multiplier.
         allMultipliers.add(number)
         val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
         val entries = try { org.json.JSONArray(prefs.getString("entries", "[]")) } catch (_: Exception) { org.json.JSONArray() }
