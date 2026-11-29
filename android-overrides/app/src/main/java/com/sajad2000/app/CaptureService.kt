@@ -57,9 +57,10 @@ class CaptureService : Service() {
     private var pendingCount = 0
     private var missingCount = 0
     private var savedCurrentDisplay = false
+    private var lastOcrPreview = ""
     private val busy = AtomicBoolean(false)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
-    private val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,4}(?:[.,][0-9]{1,2})?)\\s*[xX×](?![a-zA-Z])")
+    private val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,5}(?:[.,]\\s*[0-9]{1,4})?)\\s*[xX×](?![a-zA-Z])", Pattern.CASE_INSENSITIVE)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -192,6 +193,13 @@ class CaptureService : Service() {
             }
         }
     }
+    private fun updateOverlayDiagnostic(raw: String) {
+        val label = overlay ?: return
+        label.post {
+            label.text = "SAJAD 2000\nدر حال خواندن صفحه بازی...\nضریب x پیدا نشد\nمتن شناسایی‌شده: ${raw.ifBlank { "(خالی)" }}"
+        }
+    }
+
     private fun processImage(mediaImage: Image) {
         // ImageReader rows may contain padding; copy the padded frame before cropping.
         val bitmap = try {
@@ -228,16 +236,17 @@ class CaptureService : Service() {
             .addOnSuccessListener { result ->
                 // Accept only explicit multiplier tokens and require three
                 // consecutive matching OCR frames before saving a value.
+                val fullText = result.text.replace(',', '.')
+                lastOcrPreview = fullText.replace('\n', ' ').take(90)
                 var detected: String? = null
-                for (line in result.text.lineSequence()) {
-                    val matcher = numberPattern.matcher(line.replace(',', '.'))
-                    while (matcher.find()) {
-                        val token = matcher.group(1) ?: continue
-                        val value = token.replace(',', '.').toDoubleOrNull() ?: continue
-                        if (value < 1.0 || value > 10000.0) continue
-                        detected = String.format(Locale.US, "%.2fx", value)
-                    }
+                val matcher = numberPattern.matcher(fullText)
+                while (matcher.find()) {
+                    val token = matcher.group(1)?.replace(" ", "") ?: continue
+                    val value = token.toDoubleOrNull() ?: continue
+                    if (value < 1.0 || value > 10000.0) continue
+                    detected = String.format(Locale.US, "%.3fx", value)
                 }
+                if (detected == null) updateOverlayDiagnostic(lastOcrPreview)
                 if (detected == null) {
                     pendingValue = ""
                     pendingCount = 0
