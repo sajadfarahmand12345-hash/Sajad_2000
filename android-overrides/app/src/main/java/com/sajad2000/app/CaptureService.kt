@@ -163,17 +163,22 @@ class CaptureService : Service() {
     private fun estimateFromHistory(): Pair<String, Int> {
         val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
         val entries = try { JSONArray(prefs.getString("entries", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        // Recalculate from the complete saved history after every newly confirmed round.
         val values = mutableListOf<Double>()
-        for (i in maxOf(0, entries.length() - 10) until entries.length()) {
+        for (i in 0 until entries.length()) {
             val raw = entries.optJSONObject(i)?.optString("value") ?: continue
             val number = raw.replace("x", "").replace(",", ".").toDoubleOrNull() ?: continue
             if (number >= 1.0 && number <= 10000.0) values.add(number)
         }
         if (values.size < 10) return Pair("در انتظار ۱۰ ضریب واقعی", values.size)
-        val recent = values.takeLast(10).sorted()
-        val middle = recent.size / 2
-        val median = (recent[middle - 1] + recent[middle]) / 2.0
-        return Pair(String.format(Locale.US, "%.2fx", median), 10)
+        val sorted = values.sorted()
+        val middle = sorted.size / 2
+        val median = if (sorted.size % 2 == 0) {
+            (sorted[middle - 1] + sorted[middle]) / 2.0
+        } else {
+            sorted[middle]
+        }
+        return Pair(String.format(Locale.US, "%.2fx", median), values.size)
     }
 
     private fun updateOverlay(value: String) {
@@ -183,7 +188,7 @@ class CaptureService : Service() {
             label.text = if (estimate.second < 10) {
                 "SAJAD 2000\\nآخرین ضریب ثبت‌شده: $value\\nدر حال جمع‌آوری داده واقعی\\n${estimate.second}/10 ضریب؛ ${10 - estimate.second} ضریب تا شروع تحلیل"
             } else {
-                "SAJAD 2000\\nآخرین ضریب ثبت‌شده: $value\\nمرجع آماری دور بعد: ${estimate.first}\\nبر پایه ۱۰ ضریب اخیر؛ تضمینی نیست"
+                "SAJAD 2000\\nآخرین ضریب ثبت‌شده: $value\\nپیشنهاد آماری دور بعد: ${estimate.first}\\nتحلیل بر پایه ${estimate.second} نتیجه ذخیره‌شده؛ تضمینی نیست"
             }
         }
     }
