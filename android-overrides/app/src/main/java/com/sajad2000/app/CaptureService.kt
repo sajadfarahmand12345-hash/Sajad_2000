@@ -339,8 +339,26 @@ class CaptureService : Service() {
     private fun processHistoryRow(row: List<String>): String? {
         if (row.size < 4) return null
         if (previousHistoryRow.isEmpty()) {
+            // On a resumed session, the visible row may already be in saved history.
+            // Match its oldest-to-newest prefix against the persisted tail to avoid duplicates.
+            var savedOverlap = 0
+            if (allMultipliers.isEmpty()) {
+                row.forEach { raw -> appendHistoryValue(raw) }
+                savedOverlap = row.size
+            } else {
+                for (count in minOf(allMultipliers.size, row.size) downTo 1) {
+                    val rowPrefix = row.take(count).map {
+                        it.replace("x", "").replace(",", ".").toDoubleOrNull()
+                    }
+                    if (rowPrefix.all { it != null } &&
+                        rowPrefix.map { it!! } == allMultipliers.takeLast(count)) {
+                        savedOverlap = count
+                        break
+                    }
+                }
+                row.drop(savedOverlap).forEach { raw -> appendHistoryValue(raw) }
+            }
             previousHistoryRow = row.toList()
-            row.forEach { raw -> appendHistoryValue(raw) }
             return row.lastOrNull()
         }
         if (previousHistoryRow == row) return null
