@@ -123,11 +123,15 @@ class CaptureService : Service() {
         if (overlay != null) return
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val label = TextView(this).apply {
-            text = "SAJAD 2000\nدر انتظار ضریب..."
-            textSize = 15f
+            text = "تشخیص: —  |  پیشنهاد: —  |  تحلیل: ۰"
+            textSize = 12f
+            maxLines = 1
+            includeFontPadding = false
+            gravity = Gravity.CENTER
+            textDirection = View.TEXT_DIRECTION_RTL
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
-            setPadding(22, 14, 22, 14)
+            setPadding(12, 12, 12, 12)
             setBackgroundColor(Color.rgb(20, 35, 55))
             elevation = 12f
         }
@@ -192,17 +196,13 @@ class CaptureService : Service() {
         val label = overlay ?: return
         val estimate = estimateFromHistory()
         label.post {
-            label.text = if (estimate.second < 10) {
-                "SAJAD 2000\\nآخرین ضریب: $value\\nدر حال جمع‌آوری ۱۰ ضریب اولیه\\n${estimate.second}/10"
-            } else {
-                "SAJAD 2000\\nآخرین ضریب: $value\\nپیشنهاد آماری دور بعد: ${estimate.first}\\nتحلیل کل تاریخچه: ${estimate.second} ضریب"
-            }
+            label.text = "تشخیص: $value  |  پیشنهاد: ${estimate.first}  |  تحلیل: ${estimate.second}"
         }
     }
     private fun updateOverlayDiagnostic(raw: String) {
         val label = overlay ?: return
         label.post {
-            label.text = "SAJAD 2000\nدر حال خواندن صفحه بازی...\nضریب x پیدا نشد\nمتن شناسایی‌شده: ${raw.ifBlank { "(خالی)" }}"
+            label.text = "تشخیص: در انتظار  |  پیشنهاد: —  |  تحلیل: ${allMultipliers.size}"
         }
     }
 
