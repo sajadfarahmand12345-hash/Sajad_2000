@@ -169,9 +169,18 @@ class CaptureService : Service() {
             val padded = Bitmap.createBitmap(paddedWidth, mediaImage.height, Bitmap.Config.ARGB_8888)
             try {
                 padded.copyPixelsFromBuffer(plane.buffer)
-                Bitmap.createBitmap(padded, 0, 0, mediaImage.width, mediaImage.height)
-            } finally {
+                if (paddedWidth == mediaImage.width) {
+                    // createBitmap may return the source itself for a full-size crop.
+                    // Keep it alive for ML Kit instead of recycling it here.
+                    padded
+                } else {
+                    Bitmap.createBitmap(padded, 0, 0, mediaImage.width, mediaImage.height).also {
+                        padded.recycle()
+                    }
+                }
+            } catch (error: Exception) {
                 padded.recycle()
+                throw error
             }
         } catch (_: Exception) {
             null
@@ -183,7 +192,8 @@ class CaptureService : Service() {
             return
         }
 
-        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+        try {
+            recognizer.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { result ->
                 // lineSequence() splits real OCR lines (String.split("\\n") does not).
                 for (line in result.text.lineSequence()) {
@@ -205,6 +215,11 @@ class CaptureService : Service() {
                 bitmap.recycle()
                 busy.set(false)
             }
+        } catch (_: Exception) {
+            // A synchronous ML Kit failure must not leave capture permanently busy.
+            if (!bitmap.isRecycled) bitmap.recycle()
+            busy.set(false)
+        }
     }
 
     private fun saveValue(value: String) {
