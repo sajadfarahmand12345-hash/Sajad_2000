@@ -28,6 +28,7 @@ import android.view.WindowManager
 import android.widget.TextView
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONArray
 import org.json.JSONObject
@@ -61,6 +62,7 @@ class CaptureService : Service() {
     private val busy = AtomicBoolean(false)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,5}(?:[.,]\\s*[0-9]{1,4})?)\\s*[xX×](?![a-zA-Z])", Pattern.CASE_INSENSITIVE)
+    private val historyNumberPattern = Pattern.compile("(?<![0-9.])([0-9]{1,5}[.,][0-9]{1,4})(?![0-9.])")
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -238,6 +240,8 @@ class CaptureService : Service() {
                 // consecutive matching OCR frames before saving a value.
                 val fullText = result.text.replace(',', '.')
                 lastOcrPreview = fullText.replace('\n', ' ').take(90)
+                val addedHistoryValue = processHistoryRow(extractHistoryRow(result))
+                if (addedHistoryValue != null) updateOverlay(addedHistoryValue)
                 var detected: String? = null
                 val matcher = numberPattern.matcher(fullText)
                 while (matcher.find()) {
@@ -266,10 +270,10 @@ class CaptureService : Service() {
                 }
 
                 if (detected != null && pendingCount >= 3 && !savedCurrentDisplay) {
+                    // The large live multiplier is not the history row. Only the
+                    // left-to-right history parser writes round results to storage.
                     savedCurrentDisplay = true
                     lastValue = detected
-                    saveValue(detected)
-                    updateOverlay(detected)
                 }
             }
             .addOnCompleteListener {
@@ -283,13 +287,68 @@ class CaptureService : Service() {
         }
     }
 
+    private data class HistoryToken(val y: Int, val x: Int, val value: String)
+
+    // Newest multiplier is at the far left; older results continue to the right.
+    private fun extractHistoryRow(result: Text): List<String> {
+        val tokens = mutableListOf<HistoryToken>()
+        for (block in result.textBlocks) {
+            for (line in block.lines) {
+                val bounds = line.boundingBox ?: continue
+                val source = line.text.replace(',', '.')
+                val matcher = historyNumberPattern.matcher(source)
+                while (matcher.find()) {
+                    val value = matcher.group(1)?.replace(',', '.') ?: continue
+                    val number = value.toDoubleOrNull() ?: continue
+                    if (number < 0.0 || number > 10000.0) continue
+                    val fraction = matcher.start().toFloat() / maxOf(1, source.length)
+                    val x = bounds.left + (bounds.width() * fraction).toInt()
+                    tokens.add(HistoryToken(bounds.centerY(), x, String.format(Locale.US, "%.2fx", number)))
+                }
+            }
+        }
+        if (tokens.size < 4) return emptyList()
+        val sortedByY = tokens.sortedBy { it.y }
+        val rows = mutableListOf<MutableList<HistoryToken>>()
+        for (token in sortedByY) {
+            val row = rows.lastOrNull()
+            if (row == null || token.y - row.map { it.y }.average() > 42.0) rows.add(mutableListOf(token))
+            else row.add(token)
+        }
+        val candidate = rows.filter { it.size >= 4 }.maxByOrNull { it.size } ?: return emptyList()
+        return candidate.sortedBy { it.x }.map { it.value }
+    }
+
+    // Store rounds chronologically while recognizing the visible row newest-first.
+    private fun processHistoryRow(row: List<String>): String? {
+        if (row.size < 4) return null
+        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
+        val oldRaw = prefs.getString("row_snapshot", "") ?: ""
+        val previous = oldRaw.split("|").filter { it.isNotBlank() }
+        if (previous.isEmpty()) {
+            row.asReversed().forEach { saveValue(it) }
+            prefs.edit().putString("row_snapshot", row.joinToString("|")).apply()
+            return row.firstOrNull()
+        }
+        if (previous == row) return null
+        var overlap = 0
+        for (count in minOf(previous.size, row.size) downTo 2) {
+            if (row.takeLast(count) == previous.take(count)) { overlap = count; break }
+        }
+        if (overlap == 0) return null
+        val newlyAdded = row.dropLast(overlap)
+        if (newlyAdded.isEmpty()) return null
+        newlyAdded.asReversed().forEach { saveValue(it) }
+        prefs.edit().putString("row_snapshot", row.joinToString("|")).apply()
+        return newlyAdded.first()
+    }
     private fun saveValue(value: String) {
         val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
         val entries = try { JSONArray(prefs.getString("entries", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
         // Identical multipliers may occur in consecutive rounds; each confirmed
         // round is a separate history entry, so do not deduplicate by value.
         entries.put(JSONObject().put("value", value).put("time", System.currentTimeMillis()))
-        while (entries.length() > 200) entries.remove(0)
+        // Keep the complete local history; do not silently discard old rounds.
         prefs.edit().putString("entries", entries.toString()).apply()
     }
 
