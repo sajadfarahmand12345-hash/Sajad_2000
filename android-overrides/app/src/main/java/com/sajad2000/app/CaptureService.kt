@@ -31,7 +31,6 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.Locale
-import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
 
@@ -59,9 +58,9 @@ class CaptureService : Service() {
     private var savedCurrentDisplay = false
     private var lastOcrPreview = ""
     // Complete history is appended to disk; the in-memory list is used for analysis.
+    // Unlimited history for this capture session only; cleared when capture starts.
     private val allMultipliers = mutableListOf<Double>()
     private var previousHistoryRow: List<String> = emptyList()
-    private val historyFile: File by lazy { File(filesDir, "sajad_multipliers.txt") }
     private val busy = AtomicBoolean(false)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,5}(?:[.,]\\s*[0-9]{1,4})?)\\s*[xX×](?![a-zA-Z])", Pattern.CASE_INSENSITIVE)
@@ -94,16 +93,7 @@ class CaptureService : Service() {
 
     private fun startCapture(resultCode: Int, data: Intent) {
         allMultipliers.clear()
-        if (historyFile.exists()) {
-            historyFile.forEachLine { line ->
-                line.trim().toDoubleOrNull()?.let { value ->
-                    if (value >= 0.0 && value <= 10000.0) allMultipliers.add(value)
-                }
-            }
-        }
-        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
-        previousHistoryRow = prefs.getString("row_snapshot", "")
-            ?.split("|")?.filter { it.isNotBlank() } ?: emptyList()
+        previousHistoryRow = emptyList()
         if (Settings.canDrawOverlays(this)) showOverlay()
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = manager.getMediaProjection(resultCode, data)
@@ -341,7 +331,6 @@ class CaptureService : Service() {
         if (previousHistoryRow.isEmpty()) {
             previousHistoryRow = row.toList()
             row.forEach { raw -> appendHistoryValue(raw) }
-            saveHistorySnapshot()
             return row.lastOrNull()
         }
         if (previousHistoryRow == row) return null
@@ -359,26 +348,14 @@ class CaptureService : Service() {
         if (newlyAdded.isEmpty()) return null
         newlyAdded.forEach { raw -> appendHistoryValue(raw) }
         previousHistoryRow = row.toList()
-        saveHistorySnapshot()
         return newlyAdded.last()
     }
 
     private fun appendHistoryValue(raw: String) {
         val number = raw.replace("x", "").replace(",", ".").toDoubleOrNull() ?: return
         if (number < 0.0 || number > 10000.0) return
+        // Kept in memory only: unlimited during this session, discarded on close.
         allMultipliers.add(number)
-        // Append-only storage keeps the full history across app/process restarts.
-        try {
-            historyFile.appendText(String.format(Locale.US, "%.4f", number) + "\n")
-        } catch (_: Exception) {
-            // Keep the in-memory result usable even if storage is temporarily unavailable.
-        }
-    }
-
-    private fun saveHistorySnapshot() {
-        getSharedPreferences("sajad_history", MODE_PRIVATE).edit()
-            .putString("row_snapshot", previousHistoryRow.joinToString("|"))
-            .apply()
     }
 
     private fun stopCapture() {
