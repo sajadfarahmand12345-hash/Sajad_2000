@@ -26,6 +26,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.Text
@@ -93,6 +95,7 @@ class CaptureService : Service() {
 
     private fun startCapture(resultCode: Int, data: Intent) {
         allMultipliers.clear()
+        getSharedPreferences("sajad_history", MODE_PRIVATE).edit().remove("entries").apply()
         previousHistoryRow = emptyList()
         if (Settings.canDrawOverlays(this)) showOverlay()
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -172,7 +175,7 @@ class CaptureService : Service() {
     }
 
     private fun estimateFromHistory(): Pair<String, Int> {
-        if (allMultipliers.isEmpty()) return Pair("در انتظار تاریخچه", 0)
+        if (allMultipliers.size < 5) return Pair("پس از ۵ ضریب", allMultipliers.size)
 
         // Classify the full stored history into multiplier bands, then use
         // the median of the most common band as a transparent baseline.
@@ -196,7 +199,15 @@ class CaptureService : Service() {
         val label = overlay ?: return
         val estimate = estimateFromHistory()
         label.post {
-            label.text = "تشخیص: $value  |  پیشنهاد: ${estimate.first}  |  تحلیل: ${estimate.second}"
+            val display = "تشخیص: $value  |  پیشنهاد: ${estimate.first}  |  تحلیل: ${estimate.second}"
+            val styled = SpannableString(display)
+            val start = display.indexOf(estimate.first)
+            if (start >= 0 && estimate.second >= 5) {
+                val n = estimate.first.removeSuffix("x").toDoubleOrNull() ?: 0.0
+                val color = if (n >= 1.70) Color.GREEN else Color.RED
+                styled.setSpan(ForegroundColorSpan(color), start, start + estimate.first.length, 0)
+            }
+            label.text = styled
         }
     }
     private fun updateOverlayDiagnostic(raw: String) {
@@ -354,11 +365,18 @@ class CaptureService : Service() {
     private fun appendHistoryValue(raw: String) {
         val number = raw.replace("x", "").replace(",", ".").toDoubleOrNull() ?: return
         if (number < 0.0 || number > 10000.0) return
-        // Kept in memory only: unlimited during this session, discarded on close.
+        // Session history is cleared when capture stops or restarts.
         allMultipliers.add(number)
+        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
+        val entries = try { org.json.JSONArray(prefs.getString("entries", "[]")) } catch (_: Exception) { org.json.JSONArray() }
+        entries.put(org.json.JSONObject().put("value", String.format(Locale.US, "%.2fx", number)).put("time", System.currentTimeMillis()))
+        prefs.edit().putString("entries", entries.toString()).apply()
     }
 
     private fun stopCapture() {
+        getSharedPreferences("sajad_history", MODE_PRIVATE).edit().remove("entries").apply()
+        allMultipliers.clear()
+        previousHistoryRow = emptyList()
         display?.release(); display = null
         reader?.close(); reader = null
         projection?.stop(); projection = null
