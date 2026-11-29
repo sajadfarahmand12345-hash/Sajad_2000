@@ -31,6 +31,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.util.Locale
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.regex.Pattern
 
@@ -57,9 +58,10 @@ class CaptureService : Service() {
     private var missingCount = 0
     private var savedCurrentDisplay = false
     private var lastOcrPreview = ""
-    // Keep only the latest ten confirmed history values in RAM; nothing is persisted.
-    private val recentMultipliers = mutableListOf<Double>()
+    // Complete history is appended to disk; the in-memory list is used for analysis.
+    private val allMultipliers = mutableListOf<Double>()
     private var previousHistoryRow: List<String> = emptyList()
+    private val historyFile: File by lazy { File(filesDir, "sajad_multipliers.txt") }
     private val busy = AtomicBoolean(false)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,5}(?:[.,]\\s*[0-9]{1,4})?)\\s*[xX×](?![a-zA-Z])", Pattern.CASE_INSENSITIVE)
@@ -91,10 +93,17 @@ class CaptureService : Service() {
     }
 
     private fun startCapture(resultCode: Int, data: Intent) {
-        recentMultipliers.clear()
-        previousHistoryRow = emptyList()
-        // Remove history left by older app versions; this version works in memory only.
-        getSharedPreferences("sajad_history", MODE_PRIVATE).edit().clear().apply()
+        allMultipliers.clear()
+        if (historyFile.exists()) {
+            historyFile.forEachLine { line ->
+                line.trim().toDoubleOrNull()?.let { value ->
+                    if (value >= 0.0 && value <= 10000.0) allMultipliers.add(value)
+                }
+            }
+        }
+        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
+        previousHistoryRow = prefs.getString("row_snapshot", "")
+            ?.split("|")?.filter { it.isNotBlank() } ?: emptyList()
         if (Settings.canDrawOverlays(this)) showOverlay()
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = manager.getMediaProjection(resultCode, data)
@@ -169,12 +178,24 @@ class CaptureService : Service() {
     }
 
     private fun estimateFromHistory(): Pair<String, Int> {
-        val values = recentMultipliers
-        if (values.size < 10) return Pair("در انتظار ۱۰ ضریب واقعی", values.size)
-        // A transparent baseline: median of the rolling ten-result window.
-        val sorted = values.sorted()
-        val median = (sorted[4] + sorted[5]) / 2.0
-        return Pair(String.format(Locale.US, "%.2fx", median), values.size)
+        if (allMultipliers.isEmpty()) return Pair("در انتظار تاریخچه", 0)
+
+        // Classify the full stored history into multiplier bands, then use
+        // the median of the most common band as a transparent baseline.
+        val bands = listOf(
+            allMultipliers.filter { it < 1.5 },
+            allMultipliers.filter { it >= 1.5 && it < 2.0 },
+            allMultipliers.filter { it >= 2.0 && it < 3.0 },
+            allMultipliers.filter { it >= 3.0 && it < 5.0 },
+            allMultipliers.filter { it >= 5.0 }
+        )
+        val dominant = bands.maxByOrNull { it.size }?.takeIf { it.isNotEmpty() } ?: allMultipliers
+        val sorted = dominant.sorted()
+        val middle = sorted.size / 2
+        val median = if (sorted.size % 2 == 0)
+            (sorted[middle - 1] + sorted[middle]) / 2.0
+        else sorted[middle]
+        return Pair(String.format(Locale.US, "%.2fx", median), allMultipliers.size)
     }
 
     private fun updateOverlay(value: String) {
@@ -184,7 +205,7 @@ class CaptureService : Service() {
             label.text = if (estimate.second < 10) {
                 "SAJAD 2000\\nآخرین ضریب: $value\\nدر حال جمع‌آوری ۱۰ ضریب اولیه\\n${estimate.second}/10"
             } else {
-                "SAJAD 2000\\nآخرین ضریب: $value\\nحدس آماری دور بعد: ${estimate.first}\\nتحلیل مداوم با ۱۰ ضریب آخر"
+                "SAJAD 2000\\nآخرین ضریب: $value\\nپیشنهاد آماری دور بعد: ${estimate.first}\\nتحلیل کل تاریخچه: ${estimate.second} ضریب"
             }
         }
     }
@@ -243,7 +264,7 @@ class CaptureService : Service() {
                     if (value < 1.0 || value > 10000.0) continue
                     detected = String.format(Locale.US, "%.3fx", value)
                 }
-                if (detected == null) updateOverlayDiagnostic(lastOcrPreview)
+                if (detected == null && allMultipliers.isEmpty()) updateOverlayDiagnostic(lastOcrPreview)
                 if (detected == null) {
                     pendingValue = ""
                     pendingCount = 0
@@ -319,11 +340,8 @@ class CaptureService : Service() {
         if (row.size < 4) return null
         if (previousHistoryRow.isEmpty()) {
             previousHistoryRow = row.toList()
-            row.takeLast(10).forEach { raw ->
-                raw.replace("x", "").replace(",", ".").toDoubleOrNull()?.let { number ->
-                    if (number >= 0.0 && number <= 10000.0) recentMultipliers.add(number)
-                }
-            }
+            row.forEach { raw -> appendHistoryValue(raw) }
+            saveHistorySnapshot()
             return row.lastOrNull()
         }
         if (previousHistoryRow == row) return null
@@ -339,16 +357,28 @@ class CaptureService : Service() {
 
         val newlyAdded = row.drop(overlap)
         if (newlyAdded.isEmpty()) return null
-        newlyAdded.forEach { raw ->
-            raw.replace("x", "").replace(",", ".").toDoubleOrNull()?.let { number ->
-                if (number >= 0.0 && number <= 10000.0) {
-                    recentMultipliers.add(number)
-                    while (recentMultipliers.size > 10) recentMultipliers.removeAt(0)
-                }
-            }
-        }
+        newlyAdded.forEach { raw -> appendHistoryValue(raw) }
         previousHistoryRow = row.toList()
+        saveHistorySnapshot()
         return newlyAdded.last()
+    }
+
+    private fun appendHistoryValue(raw: String) {
+        val number = raw.replace("x", "").replace(",", ".").toDoubleOrNull() ?: return
+        if (number < 0.0 || number > 10000.0) return
+        allMultipliers.add(number)
+        // Append-only storage keeps the full history across app/process restarts.
+        try {
+            historyFile.appendText(String.format(Locale.US, "%.4f", number) + "\\n")
+        } catch (_: Exception) {
+            // Keep the in-memory result usable even if storage is temporarily unavailable.
+        }
+    }
+
+    private fun saveHistorySnapshot() {
+        getSharedPreferences("sajad_history", MODE_PRIVATE).edit()
+            .putString("row_snapshot", previousHistoryRow.joinToString("|"))
+            .apply()
     }
 
     private fun stopCapture() {
