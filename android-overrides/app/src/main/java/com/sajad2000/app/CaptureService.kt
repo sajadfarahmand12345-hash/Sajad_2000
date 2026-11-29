@@ -66,7 +66,7 @@ class CaptureService : Service() {
     private val busy = AtomicBoolean(false)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,5}(?:[.,]\\s*[0-9]{1,4})?)\\s*[xX×](?![a-zA-Z])", Pattern.CASE_INSENSITIVE)
-    private val historyNumberPattern = Pattern.compile("(?<![0-9.])([0-9]{1,5}[.,][0-9]{1,4})(?![0-9.])")
+    private val historyNumberPattern = Pattern.compile("(?<![0-9.])([0-9]{1,5}(?:[.,][0-9]{1,4})?)(?![0-9.])")
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -175,7 +175,7 @@ class CaptureService : Service() {
     }
 
     private fun estimateFromHistory(): Pair<String, Int> {
-        if (allMultipliers.size < 5) return Pair("پس از ۵ ضریب", allMultipliers.size)
+        if (allMultipliers.size < 10) return Pair("پس از ۱۰ ضریب", allMultipliers.size)
 
         // Classify the full stored history into multiplier bands, then use
         // the median of the most common band as a transparent baseline.
@@ -202,7 +202,7 @@ class CaptureService : Service() {
             val display = "تشخیص: $value  |  پیشنهاد: ${estimate.first}  |  تحلیل: ${estimate.second}"
             val styled = SpannableString(display)
             val start = display.indexOf(estimate.first)
-            if (start >= 0 && estimate.second >= 5) {
+            if (start >= 0 && estimate.second >= 10) {
                 val n = estimate.first.removeSuffix("x").toDoubleOrNull() ?: 0.0
                 val color = if (n >= 1.70) Color.GREEN else Color.RED
                 styled.setSpan(ForegroundColorSpan(color), start, start + estimate.first.length, 0)
@@ -336,7 +336,7 @@ class CaptureService : Service() {
     }
 
     // Row is ordered oldest-to-newest (right edge to left edge on the game screen).
-    // Keep a rolling window of ten values in memory only.
+    // Keep all detected values for the current capture session.
     private fun processHistoryRow(row: List<String>): String? {
         if (row.size < 4) return null
         if (previousHistoryRow.isEmpty()) {
