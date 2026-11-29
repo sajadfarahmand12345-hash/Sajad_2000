@@ -112,7 +112,7 @@ class CaptureService : Service() {
         if (overlay != null) return
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val label = TextView(this).apply {
-            text = "SAJAD 2000\\nدر انتظار ضریب..."
+            text = "SAJAD 2000\nدر انتظار ضریب..."
             textSize = 15f
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
@@ -158,17 +158,35 @@ class CaptureService : Service() {
 
     private fun updateOverlay(value: String) {
         val label = overlay ?: return
-        label.post { label.text = "SAJAD 2000\\nآخرین ضریب: $value\\nبرای جابه‌جایی لمس کن" }
+        label.post { label.text = "SAJAD 2000\nآخرین ضریب: $value\nبرای جابه‌جایی لمس کن" }
     }
 
     private fun processImage(mediaImage: Image) {
-        val plane = mediaImage.planes[0]
-        val bitmap = Bitmap.createBitmap(mediaImage.width, mediaImage.height, Bitmap.Config.ARGB_8888)
-        bitmap.copyPixelsFromBuffer(plane.buffer)
-        mediaImage.close()
+        // ImageReader rows may contain padding; copy the padded frame before cropping.
+        val bitmap = try {
+            val plane = mediaImage.planes[0]
+            val paddedWidth = maxOf(mediaImage.width, plane.rowStride / plane.pixelStride)
+            val padded = Bitmap.createBitmap(paddedWidth, mediaImage.height, Bitmap.Config.ARGB_8888)
+            try {
+                padded.copyPixelsFromBuffer(plane.buffer)
+                Bitmap.createBitmap(padded, 0, 0, mediaImage.width, mediaImage.height)
+            } finally {
+                padded.recycle()
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            mediaImage.close()
+        }
+        if (bitmap == null) {
+            busy.set(false)
+            return
+        }
+
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { result ->
-                for (line in result.text.split("\\n")) {
+                // lineSequence() splits real OCR lines (String.split("\\n") does not).
+                for (line in result.text.lineSequence()) {
                     val matcher = numberPattern.matcher(line.replace(',', '.'))
                     while (matcher.find()) {
                         val token = (matcher.group(1) ?: matcher.group(2)) ?: continue
@@ -183,7 +201,10 @@ class CaptureService : Service() {
                     }
                 }
             }
-            .addOnCompleteListener { bitmap.recycle(); busy.set(false) }
+            .addOnCompleteListener {
+                bitmap.recycle()
+                busy.set(false)
+            }
     }
 
     private fun saveValue(value: String) {
