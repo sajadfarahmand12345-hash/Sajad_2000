@@ -126,8 +126,8 @@ class MainActivity : Activity() {
             historyView.text = "هنوز ضریبی ثبت نشده است."
             return
         }
-        val out = StringBuilder("آخرین ضرایب ثبت‌شده:\n\n")
-        val dateFormat = SimpleDateFormat("MM/dd HH:mm:ss", Locale.getDefault())
+        val out = StringBuilder("تعداد کل ضرایب ذخیره‌شده: ${entries.length()}\nآخرین ضرایب ثبت‌شده (حداکثر ۵۰ مورد):\n\n")
+        val dateFormat = SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.getDefault())
         for (i in entries.length() - 1 downTo maxOf(0, entries.length() - 50)) {
             val item = entries.optJSONObject(i) ?: continue
             out.append(item.optString("value")).append("    ")
