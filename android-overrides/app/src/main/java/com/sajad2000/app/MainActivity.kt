@@ -23,6 +23,8 @@ class MainActivity : Activity() {
     private val requestOverlay = 2002
     private lateinit var status: TextView
     private lateinit var historyView: TextView
+    private lateinit var guessInput: android.widget.EditText
+    private lateinit var guessStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +68,34 @@ class MainActivity : Activity() {
                 showHistory()
             }
         }
+        guessInput = android.widget.EditText(this).apply {
+            hint = "حدس تو برای ضریب بعدی (مثلاً 2.50)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+        }
+        val saveGuess = Button(this).apply {
+            text = "ثبت حدس من برای دور بعد"
+            setOnClickListener {
+                val value = guessInput.text.toString().trim().replace(',', '.').toDoubleOrNull()
+                if (value == null || value < 1.0 || value > 10000.0) {
+                    guessStatus.text = "یک عدد معتبر بین ۱ تا ۱۰۰۰۰ وارد کن."
+                } else {
+                    getSharedPreferences("sajad_history", MODE_PRIVATE).edit()
+                        .putString("pending_guess", String.format(Locale.US, "%.2fx", value))
+                        .putString("guess_status", "حدس ثبت شد؛ منتظر ضریب واقعی دور بعد هستیم.")
+                        .apply()
+                    guessStatus.text = "حدس ثبت‌شده: " + String.format(Locale.US, "%.2fx", value)
+                    guessInput.text.clear()
+                }
+            }
+        }
+        guessStatus = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.rgb(244, 196, 78))
+            setPadding(0, 8, 0, 8)
+        }
         val disclaimer = TextView(this).apply {
             text = "تحلیل آماری فقط بر اساس سوابق ثبت‌شده است و نتیجه دور بعد را تضمین یا پیش‌بینی قطعی نمی‌کند."
             textSize = 13f
@@ -80,6 +110,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(historyView) }
         layout.addView(title); layout.addView(status); layout.addView(start)
         layout.addView(stop); layout.addView(refresh); layout.addView(clear)
+        layout.addView(guessInput); layout.addView(saveGuess); layout.addView(guessStatus)
         layout.addView(disclaimer); layout.addView(scroll)
         setContentView(layout)
         // Start each fresh app launch with an empty history. Activity recreation
@@ -88,6 +119,8 @@ class MainActivity : Activity() {
             getSharedPreferences("sajad_history", MODE_PRIVATE).edit().remove("entries").apply()
         }
         showHistory()
+        guessStatus.text = getSharedPreferences("sajad_history", MODE_PRIVATE)
+            .getString("guess_status", "هنوز حدسی برای دور بعد ثبت نکرده‌ای.") ?: ""
     }
 
     private fun beginCapture() {
