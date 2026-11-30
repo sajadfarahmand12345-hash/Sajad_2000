@@ -194,7 +194,7 @@ class CaptureService : Service() {
         val estimate = estimateFromHistory()
         label.post {
             val recent = allMultipliers.takeLast(8).asReversed().joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
-            val display = "تاریخچه: $recent\\nتشخیص: $value\\n$estimate\\nتعداد ثبت‌شده: ${allMultipliers.size}"
+            val display = "تاریخچه: $recent\nتشخیص: $value\n$estimate\nتعداد ثبت‌شده: ${allMultipliers.size}"
             val styled = SpannableString(display)
             // Color every multiplier shown in the overlay, including the history row.
             val multiplierMatcher = Regex("[0-9]+(?:\\.[0-9]+)?x")
