@@ -59,7 +59,7 @@ class CaptureService : Service() {
     private var missingCount = 0
     private var savedCurrentDisplay = false
     private var lastOcrPreview = ""
-    // Complete detected history is persisted; the in-memory list is loaded at capture start.
+    // Session-only history; cleared whenever a new capture session starts.
     private val allMultipliers = mutableListOf<Double>()
     private var previousHistoryRow: List<String> = emptyList()
     private val busy = AtomicBoolean(false)
@@ -93,7 +93,7 @@ class CaptureService : Service() {
     }
 
     private fun startCapture(resultCode: Int, data: Intent) {
-        loadSavedHistory()
+        allMultipliers.clear()
         previousHistoryRow = emptyList()
         if (Settings.canDrawOverlays(this)) showOverlay()
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -126,7 +126,7 @@ class CaptureService : Service() {
         val label = TextView(this).apply {
             text = "تشخیص: —  |  پیشنهاد: —  |  تحلیل: ۰"
             textSize = 12f
-            maxLines = 1
+            maxLines = 2
             includeFontPadding = false
             gravity = Gravity.CENTER
             textDirection = View.TEXT_DIRECTION_RTL
@@ -174,22 +174,11 @@ class CaptureService : Service() {
 
     private fun estimateFromHistory(): Pair<String, Int> {
         if (allMultipliers.size < 10) return Pair("پس از ۱۰ ضریب", allMultipliers.size)
-
-        // Classify the full stored history into multiplier bands, then use
-        // the median of the most common band as a transparent baseline.
-        val bands = listOf(
-            allMultipliers.filter { it < 1.5 },
-            allMultipliers.filter { it >= 1.5 && it < 2.0 },
-            allMultipliers.filter { it >= 2.0 && it < 3.0 },
-            allMultipliers.filter { it >= 3.0 && it < 5.0 },
-            allMultipliers.filter { it >= 5.0 }
-        )
-        val dominant = bands.maxByOrNull { it.size }?.takeIf { it.isNotEmpty() } ?: allMultipliers
-        val sorted = dominant.sorted()
-        val middle = sorted.size / 2
-        val median = if (sorted.size % 2 == 0)
-            (sorted[middle - 1] + sorted[middle]) / 2.0
-        else sorted[middle]
+        // Descriptive baseline only: median of the latest 20 observed results.
+        // This is not a guaranteed prediction for independent random rounds.
+        val sample = allMultipliers.takeLast(20).sorted()
+        val middle = sample.size / 2
+        val median = if (sample.size % 2 == 0) (sample[middle - 1] + sample[middle]) / 2.0 else sample[middle]
         return Pair(String.format(Locale.US, "%.2fx", median), allMultipliers.size)
     }
 
@@ -197,7 +186,8 @@ class CaptureService : Service() {
         val label = overlay ?: return
         val estimate = estimateFromHistory()
         label.post {
-            val display = "تشخیص: $value  |  پیشنهاد: ${estimate.first}  |  تحلیل: ${estimate.second}"
+            val recent = allMultipliers.takeLast(8).joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
+            val display = "تاریخچه: $recent\\nتشخیص: $value  |  پیشنهاد آماری: ${estimate.first}  |  تعداد: ${estimate.second}"
             val styled = SpannableString(display)
             fun colorMultiplier(token: String, marker: String) {
                 val start = display.indexOf(marker + token)
@@ -215,7 +205,8 @@ class CaptureService : Service() {
     private fun updateOverlayDiagnostic(raw: String) {
         val label = overlay ?: return
         label.post {
-            label.text = "تشخیص: در انتظار  |  پیشنهاد: —  |  تحلیل: ${allMultipliers.size}"
+            val recent = allMultipliers.takeLast(8).joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
+            label.text = "تاریخچه: $recent\\nتشخیص: در انتظار  |  پیشنهاد آماری: —  |  تعداد: ${allMultipliers.size}"
         }
     }
 
@@ -374,35 +365,23 @@ class CaptureService : Service() {
                 break
             }
         }
-        if (overlap == 0) return null
-
-        val newlyAdded = row.drop(overlap)
-        if (newlyAdded.isEmpty()) return null
+        // OCR can miss tokens between frames. If overlap is unavailable, accept a changed newest item.
+        val newlyAdded = if (overlap > 0) row.drop(overlap) else {
+            val oldNewest = previousHistoryRow.lastOrNull()
+            val newNewest = row.lastOrNull()
+            if (newNewest != null && newNewest != oldNewest) listOf(newNewest) else emptyList()
+        }
+        if (newlyAdded.isEmpty()) { previousHistoryRow = row.toList(); return null }
         newlyAdded.forEach { raw -> appendHistoryValue(raw) }
         previousHistoryRow = row.toList()
         return newlyAdded.last()
     }
 
-    private fun loadSavedHistory() {
-        allMultipliers.clear()
-        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
-        val entries = try { org.json.JSONArray(prefs.getString("entries", "[]")) } catch (_: Exception) { org.json.JSONArray() }
-        for (i in 0 until entries.length()) {
-            val item = entries.optJSONObject(i) ?: continue
-            val value = item.optString("value").replace("x", "").replace(",", ".").toDoubleOrNull() ?: continue
-            if (value in 0.0..10000.0) allMultipliers.add(value)
-        }
-    }
-
     private fun appendHistoryValue(raw: String) {
         val number = raw.replace("x", "").replace(",", ".").toDoubleOrNull() ?: return
-        if (number < 0.0 || number > 10000.0) return
-        // Persist every newly detected historical multiplier.
+        if (number < 1.0 || number > 10000.0) return
+        // Keep history in memory only. Android clears it when this process/session ends.
         allMultipliers.add(number)
-        val prefs = getSharedPreferences("sajad_history", MODE_PRIVATE)
-        val entries = try { org.json.JSONArray(prefs.getString("entries", "[]")) } catch (_: Exception) { org.json.JSONArray() }
-        entries.put(org.json.JSONObject().put("value", String.format(Locale.US, "%.2fx", number)).put("time", System.currentTimeMillis()))
-        prefs.edit().putString("entries", entries.toString()).apply()
     }
 
     private fun stopCapture() {
