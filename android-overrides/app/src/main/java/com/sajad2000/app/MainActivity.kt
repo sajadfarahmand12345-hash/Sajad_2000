@@ -84,7 +84,13 @@ class MainActivity : Activity() {
         if (savedInstanceState == null) {
             SessionHistory.values.clear()
         }
+        SessionHistory.onChanged = { runOnUiThread { showHistory() } }
         showHistory()
+    }
+
+    override fun onDestroy() {
+        SessionHistory.onChanged = null
+        super.onDestroy()
     }
 
     private fun beginCapture() {
@@ -136,7 +142,7 @@ class MainActivity : Activity() {
         val matcher = Regex("[0-9]+(?:\\.[0-9]+)?x")
         matcher.findAll(historyText).forEach { match ->
             val number = match.value.removeSuffix("x").toDoubleOrNull() ?: return@forEach
-            val color = if (number >= 1.70) Color.GREEN else Color.RED
+            val color = when { number <= 1.60 -> Color.RED; number >= 1.70 -> Color.GREEN; else -> Color.WHITE }
             styled.setSpan(android.text.style.ForegroundColorSpan(color), match.range.first, match.range.last + 1, 0)
         }
         historyView.text = styled
