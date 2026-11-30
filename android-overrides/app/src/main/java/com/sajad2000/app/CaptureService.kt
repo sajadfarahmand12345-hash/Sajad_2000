@@ -60,7 +60,7 @@ class CaptureService : Service() {
     private var savedCurrentDisplay = false
     private var lastOcrPreview = ""
     // Session-only history; cleared whenever a new capture session starts.
-    private val allMultipliers = mutableListOf<Double>()
+    private val allMultipliers = SessionHistory.values
     private var previousHistoryRow: List<String> = emptyList()
     private val busy = AtomicBoolean(false)
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -187,7 +187,7 @@ class CaptureService : Service() {
         val estimate = estimateFromHistory()
         label.post {
             val recent = allMultipliers.takeLast(8).joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
-            val display = "تاریخچه: $recent\\nتشخیص: $value  |  پیشنهاد آماری: ${estimate.first}  |  تعداد: ${estimate.second}"
+            val display = "تاریخچه: $recent\nتشخیص: $value  |  پیشنهاد آماری: ${estimate.first}  |  تعداد: ${estimate.second}"
             val styled = SpannableString(display)
             fun colorMultiplier(token: String, marker: String) {
                 val start = display.indexOf(marker + token)
@@ -198,7 +198,7 @@ class CaptureService : Service() {
                 }
             }
             colorMultiplier(value, "تشخیص: ")
-            if (estimate.second >= 10) colorMultiplier(estimate.first, "پیشنهاد: ")
+            if (estimate.second >= 10) colorMultiplier(estimate.first, "پیشنهاد آماری: ")
             label.text = styled
         }
     }
@@ -206,7 +206,7 @@ class CaptureService : Service() {
         val label = overlay ?: return
         label.post {
             val recent = allMultipliers.takeLast(8).joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
-            label.text = "تاریخچه: $recent\\nتشخیص: در انتظار  |  پیشنهاد آماری: —  |  تعداد: ${allMultipliers.size}"
+            label.text = "تاریخچه: $recent\nتشخیص: در انتظار  |  پیشنهاد آماری: —  |  تعداد: ${allMultipliers.size}"
         }
     }
 
