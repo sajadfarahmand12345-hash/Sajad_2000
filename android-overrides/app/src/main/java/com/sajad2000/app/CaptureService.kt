@@ -363,15 +363,21 @@ class CaptureService : Service() {
             }
         }
 
-        // Prefer a dense history row in the lower half, but do not assume the
-        // game always places it below exactly 55% of the captured screen.
-        val lowerRows = rows.filter { row ->
-            row.size >= 3 && row.map { it.y }.average() > 0.45 * (reader?.height ?: 1)
+        // The game has a compact horizontal history strip above the players/table.
+        // Numeric rows farther down belong to the bet/hash table and must not be
+        // mistaken for round history. Select a dense row in the history band,
+        // preferring the row closest to the strip's usual vertical position.
+        val screenHeight = (reader?.height ?: 1).toDouble()
+        val historyRows = rows.filter { row ->
+            val centerY = row.map { it.y }.average()
+            row.size >= 5 && centerY in (screenHeight * 0.52)..(screenHeight * 0.84)
         }
-        val candidate = lowerRows.maxByOrNull { it.size }
-            ?: rows.filter { it.size >= 3 }.maxByOrNull { it.size }
-            ?: return emptyList()
+        val candidate = historyRows.minByOrNull { row ->
+            kotlin.math.abs(row.map { it.y }.average() - screenHeight * 0.72)
+        } ?: return emptyList()
 
+        // The newest result is leftmost; store the row right-to-left
+        // (oldest-to-newest) so overlap detection remains chronological.
         return candidate.sortedByDescending { it.x }.map { it.value }
     }
 
