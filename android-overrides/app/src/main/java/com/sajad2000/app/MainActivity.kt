@@ -13,9 +13,6 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import org.json.JSONArray
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -62,7 +59,7 @@ class MainActivity : Activity() {
         val clear = Button(this).apply {
             text = "پاک کردن تاریخچه"
             setOnClickListener {
-                getSharedPreferences("sajad_history", MODE_PRIVATE).edit().remove("entries").apply()
+                SessionHistory.values.clear()
                 showHistory()
             }
         }
@@ -85,7 +82,7 @@ class MainActivity : Activity() {
         // Start each fresh app launch with an empty history. Activity recreation
         // (for example, a configuration change) keeps the current session intact.
         if (savedInstanceState == null) {
-            getSharedPreferences("sajad_history", MODE_PRIVATE).edit().remove("entries").apply()
+            SessionHistory.values.clear()
         }
         showHistory()
     }
@@ -125,18 +122,14 @@ class MainActivity : Activity() {
     }
 
     private fun showHistory() {
-        val raw = getSharedPreferences("sajad_history", MODE_PRIVATE).getString("entries", "[]") ?: "[]"
-        val entries = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
-        if (entries.length() == 0) {
-            historyView.text = "هنوز ضریبی ثبت نشده است."
+        val entries = SessionHistory.values.toList()
+        if (entries.isEmpty()) {
+            historyView.text = "هنوز ضریبی در این نشست ثبت نشده است."
             return
         }
-        val out = StringBuilder("تعداد کل ضرایب ذخیره‌شده: ${entries.length()}\nآخرین ضرایب ثبت‌شده (حداکثر ۵۰ مورد):\n\n")
-        val dateFormat = SimpleDateFormat("yyyy/MM/dd HH:mm:ss", Locale.getDefault())
-        for (i in entries.length() - 1 downTo maxOf(0, entries.length() - 50)) {
-            val item = entries.optJSONObject(i) ?: continue
-            out.append(item.optString("value")).append("    ")
-                .append(dateFormat.format(Date(item.optLong("time")))).append('\n')
+        val out = StringBuilder("تعداد کل ضرایب این نشست: ${entries.size}\\nآخرین ضرایب ثبت‌شده (حداکثر ۵۰ مورد):\\n\\n")
+        for (i in entries.size - 1 downTo maxOf(0, entries.size - 50)) {
+            out.append(String.format(Locale.US, "%.2fx", entries[i])).append("    ")
         }
         val historyText = out.toString()
         val styled = android.text.SpannableString(historyText)
@@ -148,4 +141,4 @@ class MainActivity : Activity() {
         }
         historyView.text = styled
     }
-}
+}}
