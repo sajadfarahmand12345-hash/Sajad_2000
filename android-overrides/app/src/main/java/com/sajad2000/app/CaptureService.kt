@@ -189,16 +189,13 @@ class CaptureService : Service() {
             val recent = allMultipliers.takeLast(8).joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
             val display = "تاریخچه: $recent\nتشخیص: $value  |  پیشنهاد آماری: ${estimate.first}  |  تعداد: ${estimate.second}"
             val styled = SpannableString(display)
-            fun colorMultiplier(token: String, marker: String) {
-                val start = display.indexOf(marker + token)
-                val n = token.removeSuffix("x").toDoubleOrNull() ?: return
-                if (start >= 0) {
-                    val color = if (n >= 1.70) Color.GREEN else Color.RED
-                    styled.setSpan(ForegroundColorSpan(color), start + marker.length, start + marker.length + token.length, 0)
-                }
+            // Color every multiplier shown in the overlay, including the history row.
+            val multiplierMatcher = Regex("[0-9]+(?:\\.[0-9]+)?x")
+            multiplierMatcher.findAll(display).forEach { match ->
+                val number = match.value.removeSuffix("x").toDoubleOrNull() ?: return@forEach
+                val color = if (number >= 1.70) Color.GREEN else Color.RED
+                styled.setSpan(ForegroundColorSpan(color), match.range.first, match.range.last + 1, 0)
             }
-            colorMultiplier(value, "تشخیص: ")
-            if (estimate.second >= 10) colorMultiplier(estimate.first, "پیشنهاد آماری: ")
             label.text = styled
         }
     }
