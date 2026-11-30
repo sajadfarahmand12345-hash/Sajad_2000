@@ -127,7 +127,7 @@ class MainActivity : Activity() {
             historyView.text = "هنوز ضریبی در این نشست ثبت نشده است."
             return
         }
-        val out = StringBuilder("تعداد کل ضرایب این نشست: ${entries.size}\\nآخرین ضرایب ثبت‌شده (حداکثر ۵۰ مورد):\\n\\n")
+        val out = StringBuilder("تعداد کل ضرایب این نشست: ${entries.size}\nآخرین ضرایب ثبت‌شده (حداکثر ۵۰ مورد):\n\n")
         for (i in entries.size - 1 downTo maxOf(0, entries.size - 50)) {
             out.append(String.format(Locale.US, "%.2fx", entries[i])).append("    ")
         }
@@ -141,4 +141,5 @@ class MainActivity : Activity() {
         }
         historyView.text = styled
     }
-}}
+}
+}
