@@ -133,8 +133,8 @@ class MainActivity : Activity() {
             historyView.text = "هنوز ضریبی در این نشست ثبت نشده است."
             return
         }
-        val out = StringBuilder("تعداد کل ضرایب این نشست: ${entries.size}\nآخرین ضرایب ثبت‌شده (حداکثر ۵۰ مورد):\n\n")
-        for (i in entries.size - 1 downTo maxOf(0, entries.size - 50)) {
+        val out = StringBuilder("تعداد کل ضرایب این نشست: ${entries.size}\nهمه ضرایب ثبت‌شده (جدیدترین در ابتدا):\n\n")
+        for (i in entries.size - 1 downTo 0) {
             out.append(String.format(Locale.US, "%.2fx", entries[i])).append("    ")
         }
         val historyText = out.toString()
