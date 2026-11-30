@@ -93,7 +93,7 @@ class CaptureService : Service() {
     }
 
     private fun startCapture(resultCode: Int, data: Intent) {
-        allMultipliers.clear()
+        // Keep this app-process session history if capture is stopped and started again.
         previousHistoryRow = emptyList()
         if (Settings.canDrawOverlays(this)) showOverlay()
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -193,7 +193,7 @@ class CaptureService : Service() {
             val multiplierMatcher = Regex("[0-9]+(?:\\.[0-9]+)?x")
             multiplierMatcher.findAll(display).forEach { match ->
                 val number = match.value.removeSuffix("x").toDoubleOrNull() ?: return@forEach
-                val color = if (number >= 1.70) Color.GREEN else Color.RED
+                val color = when { number <= 1.60 -> Color.RED; number >= 1.70 -> Color.GREEN; else -> Color.WHITE }
                 styled.setSpan(ForegroundColorSpan(color), match.range.first, match.range.last + 1, 0)
             }
             label.text = styled
@@ -379,6 +379,7 @@ class CaptureService : Service() {
         if (number < 1.0 || number > 10000.0) return
         // Keep history in memory only. Android clears it when this process/session ends.
         allMultipliers.add(number)
+        SessionHistory.notifyChanged()
     }
 
     private fun stopCapture() {
