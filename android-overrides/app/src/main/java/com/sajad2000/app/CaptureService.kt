@@ -186,7 +186,7 @@ class CaptureService : Service() {
         val label = overlay ?: return
         val estimate = estimateFromHistory()
         label.post {
-            val recent = allMultipliers.takeLast(8).joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
+            val recent = allMultipliers.takeLast(8).asReversed().joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
             val display = "تاریخچه: $recent\nتشخیص: $value  |  پیشنهاد آماری: ${estimate.first}  |  تعداد: ${estimate.second}"
             val styled = SpannableString(display)
             // Color every multiplier shown in the overlay, including the history row.
