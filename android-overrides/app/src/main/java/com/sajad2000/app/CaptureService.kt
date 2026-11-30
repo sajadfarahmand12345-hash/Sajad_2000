@@ -209,8 +209,10 @@ class CaptureService : Service() {
     private fun updateOverlayDiagnostic(raw: String) {
         val label = overlay ?: return
         label.post {
-            val recent = allMultipliers.takeLast(8).joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
-            label.text = "تاریخچه: $recent\nتشخیص: در انتظار  |  پیشنهاد آماری: —  |  تعداد: ${allMultipliers.size}"
+            val recent = allMultipliers.takeLast(8).asReversed()
+                .joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
+            val preview = raw.replace("\\n", " ").take(90)
+            label.text = "تاریخچه: $recent\nتشخیص: در انتظار  |  پیشنهاد آماری: —  |  تعداد: ${allMultipliers.size}\nمتن خوانده‌شده توسط OCR: $preview"
         }
     }
 
