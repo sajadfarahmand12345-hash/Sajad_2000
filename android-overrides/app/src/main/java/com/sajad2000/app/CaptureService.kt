@@ -299,51 +299,77 @@ class CaptureService : Service() {
         }
     }
 
-    private data class HistoryToken(val y: Int, val x: Int, val value: String)
+    private data class HistoryToken(val y: Int, val x: Int, val height: Int, val value: String)
 
-    // Extract explicit multiplier labels (number followed by x), not unrelated UI numbers.
-    // The newest multiplier is at the far left; older results continue to the right.
-    // Read the visible history strip even when the game omits the trailing "x".
-    // The history strip is identified as the lower-screen row containing the
-    // greatest number of decimal multiplier-like tokens. Its leftmost value
-    // is newest; return right-to-left so the list is oldest-to-newest.
+    // Read each OCR element using its real screen coordinates. Estimating x from
+    // character position inside a whole line is unreliable for mixed RTL/LTR text.
+    // The newest result is leftmost; return right-to-left (oldest-to-newest).
     private fun extractHistoryRow(result: Text): List<String> {
         val tokens = mutableListOf<HistoryToken>()
-        val plainDecimal = Pattern.compile("(?<![0-9])([0-9]{1,5}[.,][0-9]{1,4})(?![0-9])")
+        val decimalPattern = Pattern.compile("(?<![0-9.])([0-9]{1,5}[.,][0-9]{1,4})(?![0-9.])")
+
         for (block in result.textBlocks) {
             for (line in block.lines) {
-                val bounds = line.boundingBox ?: continue
-                val source = line.text.replace(',', '.')
-                val matcher = plainDecimal.matcher(source)
-                while (matcher.find()) {
-                    val value = matcher.group(1)?.trim() ?: continue
-                    val number = value.toDoubleOrNull() ?: continue
-                    if (number < 1.0 || number > 10000.0) continue
-                    // Ignore integer-like counters and prices; game multipliers
-                    // in the history strip are displayed with decimal places.
-                    val fraction = matcher.start().toFloat() / maxOf(1, source.length)
-                    val x = bounds.left + (bounds.width() * fraction).toInt()
-                    tokens.add(HistoryToken(bounds.centerY(), x, String.format(Locale.US, "%.2fx", number)))
+                val lineTokens = mutableListOf<HistoryToken>()
+                for (element in line.elements) {
+                    val bounds = element.boundingBox ?: continue
+                    val source = element.text.replace(',', '.')
+                    val matcher = decimalPattern.matcher(source)
+                    while (matcher.find()) {
+                        val number = matcher.group(1)?.toDoubleOrNull() ?: continue
+                        if (number < 1.0 || number > 10000.0) continue
+                        val fraction = matcher.start().toFloat() / maxOf(1, source.length)
+                        val x = bounds.left + (bounds.width() * fraction).toInt()
+                        lineTokens.add(
+                            HistoryToken(bounds.centerY(), x, maxOf(1, bounds.height()),
+                                String.format(Locale.US, "%.2fx", number))
+                        )
+                    }
                 }
+
+                // Fallback for OCR lines that expose no individual element boxes.
+                if (lineTokens.isEmpty()) {
+                    val bounds = line.boundingBox ?: continue
+                    val source = line.text.replace(',', '.')
+                    val matcher = decimalPattern.matcher(source)
+                    while (matcher.find()) {
+                        val number = matcher.group(1)?.toDoubleOrNull() ?: continue
+                        if (number < 1.0 || number > 10000.0) continue
+                        val fraction = matcher.start().toFloat() / maxOf(1, source.length)
+                        val x = bounds.left + (bounds.width() * fraction).toInt()
+                        lineTokens.add(
+                            HistoryToken(bounds.centerY(), x, maxOf(1, bounds.height()),
+                                String.format(Locale.US, "%.2fx", number))
+                        )
+                    }
+                }
+                tokens.addAll(lineTokens)
             }
         }
+
         if (tokens.size < 3) return emptyList()
         val rows = mutableListOf<MutableList<HistoryToken>>()
         for (token in tokens.sortedBy { it.y }) {
             val row = rows.lastOrNull()
-            if (row == null || token.y - row.map { it.y }.average() > 42.0) {
+            val rowCenter = row?.map { it.y }?.average()
+            val rowHeight = row?.map { it.height }?.average() ?: token.height.toDouble()
+            val sameRowTolerance = maxOf(24.0, maxOf(rowHeight, token.height.toDouble()) * 0.75)
+            if (row == null || kotlin.math.abs(token.y - rowCenter!!) > sameRowTolerance) {
                 rows.add(mutableListOf(token))
             } else {
                 row.add(token)
             }
         }
-        // The game history is in the lower half of the screen. Prefer a dense
-        // row there to avoid reading the stake and wallet values above it.
-        val candidate = rows
-            .filter { row -> row.size >= 3 && row.map { it.y }.average() > 0.55 * (reader?.height ?: 1) }
-            .maxByOrNull { it.size }
+
+        // Prefer a dense history row in the lower half, but do not assume the
+        // game always places it below exactly 55% of the captured screen.
+        val lowerRows = rows.filter { row ->
+            row.size >= 3 && row.map { it.y }.average() > 0.45 * (reader?.height ?: 1)
+        }
+        val candidate = lowerRows.maxByOrNull { it.size }
             ?: rows.filter { it.size >= 3 }.maxByOrNull { it.size }
             ?: return emptyList()
+
         return candidate.sortedByDescending { it.x }.map { it.value }
     }
 
