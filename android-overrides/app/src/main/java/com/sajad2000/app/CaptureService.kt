@@ -172,18 +172,21 @@ class CaptureService : Service() {
         } catch (_: Exception) { overlay = null }
     }
 
+    // A numeric reference target derived from the recent observed sample.
+    // This is a descriptive historical estimate, not a prediction of an independent round.
     private fun estimateFromHistory(): String {
-        if (allMultipliers.size < 10) return "احتمال‌ها پس از ۱۰ ضریب"
-        // Empirical frequencies from the latest 50 recorded rounds.
-        // These describe past frequencies; they cannot predict an independent random round.
-        val sample = allMultipliers.takeLast(50)
-        val total = sample.size.toDouble()
-        val under16 = sample.count { it < 1.6 }
-        val from16to2 = sample.count { it >= 1.6 && it < 2.0 }
-        val from2to5 = sample.count { it >= 2.0 && it <= 5.0 }
-        val over5 = sample.count { it > 5.0 }
-        fun pct(count: Int) = (count * 100.0 / total).toInt()
-        return "فراوانی ${sample.size} دور اخیر: <1.6 ${pct(under16)}٪ | 1.6–2 ${pct(from16to2)}٪ | 2–5 ${pct(from2to5)}٪ | >5 ${pct(over5)}٪"
+        if (allMultipliers.size < 8) {
+            return "پیشنهاد ربات: پس از ثبت ۸ ضریب"
+        }
+        val sample = allMultipliers.takeLast(30).sorted()
+        val middle = sample.size / 2
+        val median = if (sample.size % 2 == 0) {
+            (sample[middle - 1] + sample[middle]) / 2.0
+        } else {
+            sample[middle]
+        }
+        val target = String.format(Locale.US, "%.2fx", median)
+        return "پیشنهاد ربات: $target  |  بر پایه میانه ${sample.size} نتیجه اخیر"
     }
 
     private fun updateOverlay(value: String) {
