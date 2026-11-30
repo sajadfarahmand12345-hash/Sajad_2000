@@ -142,4 +142,3 @@ class MainActivity : Activity() {
         historyView.text = styled
     }
 }
-}
