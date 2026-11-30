@@ -126,7 +126,7 @@ class CaptureService : Service() {
         val label = TextView(this).apply {
             text = "تشخیص: —  |  پیشنهاد: —  |  تحلیل: ۰"
             textSize = 12f
-            maxLines = 2
+            maxLines = 4
             includeFontPadding = false
             gravity = Gravity.CENTER
             textDirection = View.TEXT_DIRECTION_RTL
@@ -172,14 +172,18 @@ class CaptureService : Service() {
         } catch (_: Exception) { overlay = null }
     }
 
-    private fun estimateFromHistory(): Pair<String, Int> {
-        if (allMultipliers.size < 10) return Pair("پس از ۱۰ ضریب", allMultipliers.size)
-        // Descriptive baseline only: median of the latest 20 observed results.
-        // This is not a guaranteed prediction for independent random rounds.
-        val sample = allMultipliers.takeLast(20).sorted()
-        val middle = sample.size / 2
-        val median = if (sample.size % 2 == 0) (sample[middle - 1] + sample[middle]) / 2.0 else sample[middle]
-        return Pair(String.format(Locale.US, "%.2fx", median), allMultipliers.size)
+    private fun estimateFromHistory(): String {
+        if (allMultipliers.size < 10) return "احتمال‌ها پس از ۱۰ ضریب"
+        // Empirical frequencies from the latest 50 recorded rounds.
+        // These describe past frequencies; they cannot predict an independent random round.
+        val sample = allMultipliers.takeLast(50)
+        val total = sample.size.toDouble()
+        val under16 = sample.count { it < 1.6 }
+        val from16to2 = sample.count { it >= 1.6 && it < 2.0 }
+        val from2to5 = sample.count { it >= 2.0 && it <= 5.0 }
+        val over5 = sample.count { it > 5.0 }
+        fun pct(count: Int) = (count * 100.0 / total).toInt()
+        return "فراوانی ${sample.size} دور اخیر: <1.6 ${pct(under16)}٪ | 1.6–2 ${pct(from16to2)}٪ | 2–5 ${pct(from2to5)}٪ | >5 ${pct(over5)}٪"
     }
 
     private fun updateOverlay(value: String) {
@@ -187,7 +191,7 @@ class CaptureService : Service() {
         val estimate = estimateFromHistory()
         label.post {
             val recent = allMultipliers.takeLast(8).asReversed().joinToString("  ") { String.format(Locale.US, "%.2fx", it) }
-            val display = "تاریخچه: $recent\nتشخیص: $value  |  پیشنهاد آماری: ${estimate.first}  |  تعداد: ${estimate.second}"
+            val display = "تاریخچه: $recent\\nتشخیص: $value\\n$estimate\\nتعداد ثبت‌شده: ${allMultipliers.size}"
             val styled = SpannableString(display)
             // Color every multiplier shown in the overlay, including the history row.
             val multiplierMatcher = Regex("[0-9]+(?:\\.[0-9]+)?x")
