@@ -25,7 +25,7 @@ object NetworkProbe {
 
     fun check(done: (String) -> Unit) {
         executor.execute {
-            val report = StringBuilder("گزارش بررسی منابع آنلاین (فقط‌خواندنی):\\n")
+            val report = StringBuilder("گزارش بررسی منابع آنلاین (فقط‌خواندنی):\n")
             endpoints.forEachIndexed { index, endpoint ->
                 var connection: HttpURLConnection? = null
                 try {
@@ -41,31 +41,31 @@ object NetworkProbe {
                     val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                     val body = stream?.bufferedReader()?.use { it.readText().take(500_000) }.orEmpty()
                     report.append(index + 1).append(") ").append(URL(endpoint).host)
-                        .append(" — HTTP ").append(code).append('\\n')
+                        .append(" — HTTP ").append(code).append('\n')
                     if (code in 200..299) {
                         try {
                             val candidates = mutableListOf<String>()
                             scan(JSONObject(body), "$", candidates)
                             if (candidates.isEmpty()) {
-                                report.append("   JSON دریافت شد؛ فیلد صریحِ ضریب پیدا نشد.\\n")
+                                report.append("   JSON دریافت شد؛ فیلد صریحِ ضریب پیدا نشد.\n")
                             } else {
-                                report.append("   فیلدهای عددیِ مشکوک (تأییدنشده):\\n")
-                                candidates.take(6).forEach { report.append("   • ").append(it).append('\\n') }
+                                report.append("   فیلدهای عددیِ مشکوک (تأییدنشده):\n")
+                                candidates.take(6).forEach { report.append("   • ").append(it).append('\n') }
                             }
                         } catch (_: Exception) {
-                            report.append("   پاسخ دریافت شد، اما JSON قابل‌خواندن نبود.\\n")
+                            report.append("   پاسخ دریافت شد، اما JSON قابل‌خواندن نبود.\n")
                         }
                     } else {
-                        report.append("   پاسخ موفق نبود؛ ضریبی استخراج نشد.\\n")
+                        report.append("   پاسخ موفق نبود؛ ضریبی استخراج نشد.\n")
                     }
                 } catch (e: Exception) {
                     report.append(index + 1).append(") ").append(URL(endpoint).host)
-                        .append(" — خطا: ").append(e.javaClass.simpleName).append('\\n')
+                        .append(" — خطا: ").append(e.javaClass.simpleName).append('\n')
                 } finally {
                     connection?.disconnect()
                 }
             }
-            report.append("\\nوجود فیلد factor/multiplier در فایل تنظیمات به‌تنهایی ضریب زنده یا ضریب دور بعد را ثابت نمی‌کند.")
+            report.append("\nوجود فیلد factor/multiplier در فایل تنظیمات به‌تنهایی ضریب زنده یا ضریب دور بعد را ثابت نمی‌کند.")
             done(report.toString())
         }
     }
