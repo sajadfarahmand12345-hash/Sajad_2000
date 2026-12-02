@@ -20,6 +20,7 @@ class MainActivity : Activity() {
     private val requestOverlay = 2002
     private lateinit var status: TextView
     private lateinit var historyView: TextView
+    private lateinit var onlineStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +64,26 @@ class MainActivity : Activity() {
                 showHistory()
             }
         }
+        val onlineCheck = Button(this).apply {
+            text = "بررسی آنلاین ۶ منبع app14.json"
+            setOnClickListener {
+                text = "در حال بررسی منابع..."
+                isEnabled = false
+                NetworkProbe.check { report ->
+                    runOnUiThread {
+                        onlineStatus.text = report
+                        text = "بررسی دوباره منابع آنلاین"
+                        isEnabled = true
+                    }
+                }
+            }
+        }
+        onlineStatus = TextView(this).apply {
+            text = "وضعیت منابع آنلاین: هنوز بررسی نشده"
+            textSize = 12f
+            setTextColor(Color.CYAN)
+            setPadding(0, 10, 0, 10)
+        }
         val disclaimer = TextView(this).apply {
             text = "تحلیل آماری فقط بر اساس سوابق ثبت‌شده است و نتیجه دور بعد را تضمین یا پیش‌بینی قطعی نمی‌کند."
             textSize = 13f
@@ -77,6 +98,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(historyView) }
         layout.addView(title); layout.addView(status); layout.addView(start)
         layout.addView(stop); layout.addView(refresh); layout.addView(clear)
+        layout.addView(onlineCheck); layout.addView(onlineStatus)
         layout.addView(disclaimer); layout.addView(scroll)
         setContentView(layout)
         // Start each fresh app launch with an empty history. Activity recreation
