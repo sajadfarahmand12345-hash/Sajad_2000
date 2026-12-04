@@ -308,7 +308,7 @@ class CaptureService : Service() {
     // The newest result is leftmost; return right-to-left (oldest-to-newest).
     private fun extractHistoryRow(result: Text): List<String> {
         val tokens = mutableListOf<HistoryToken>()
-        val decimalPattern = Pattern.compile("(?<![0-9.])([0-9]{1,5}[.,][0-9]{1,4})(?![0-9.])")
+        val decimalPattern = Pattern.compile("(?<![0-9.])([0-9]{1,5}[.,][0-9]{1,4})\\s*[xX×](?![a-zA-Z])", Pattern.CASE_INSENSITIVE)
 
         for (block in result.textBlocks) {
             for (line in block.lines) {
