@@ -1,7 +1,7 @@
 name: Build SAJAD COLOR FINDER APK
 on:
   push:
-    branches: [ "sajad-color-finder" ]
+    branches: [ "main" ]
     paths:
       - "SAJAD_COLOR_FINDER/**"
       - ".github/workflows/build-color-finder.yml"
