@@ -22,7 +22,8 @@ data class SimilarMatch(
     val text: String,
     val redCount: Int,
     val greenCount: Int,
-    val colorPattern: String
+    val colorPattern: String,
+    val multipliers: String
 )
 
 object SimilarityAnalyzer {
@@ -75,7 +76,8 @@ object SimilarityAnalyzer {
                     frameText.take(180),
                     candidate.signature.redCount,
                     candidate.signature.greenCount,
-                    candidate.signature.pattern
+                    candidate.signature.pattern,
+                    extractMultipliers(frameText)
                 )
             }
 
@@ -162,6 +164,11 @@ object SimilarityAnalyzer {
         text.lowercase(Locale.ROOT).replace(',', '.')
             .split(Regex("[^\\p{L}\\p{N}.x]+"))
             .filter { it.length >= 2 }.toSet()
+
+    private fun extractMultipliers(text: String): String =
+        Regex("(?i)\\b\\d+(?:[.,]\\d+)?\\s*x\\b").findAll(text)
+            .map { it.value.replace(" ", "").replace(",", ".").lowercase(Locale.ROOT) }
+            .distinct().take(20).joinToString("، ")
 
     private fun tokenSimilarity(a: Set<String>, b: Set<String>): Double {
         if (a.isEmpty() || b.isEmpty()) return 0.0
