@@ -13,10 +13,9 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import java.util.concurrent.Executors
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : android.app.Activity() {
     private val requestCapture = 4101
     private val requestVideo = 4103
     private val requestImage = 4104
