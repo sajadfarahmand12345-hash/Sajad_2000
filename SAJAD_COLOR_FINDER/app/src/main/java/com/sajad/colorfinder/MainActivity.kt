@@ -123,7 +123,7 @@ class MainActivity : AppCompatActivity() {
                         results.text = matches.mapIndexed { index, item ->
                             val seconds = item.timeMs / 1000
                             val stamp = String.format("%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60)
-                            "\${index + 1}) شباهت تقریبی \${item.score}%  |  زمان $stamp\n\${item.text}"
+                            "${index + 1}) شباهت تقریبی ${item.score}%  |  زمان $stamp\n${item.text}"
                         }.joinToString("\n\n")
                     }
                     status.text = "مقایسه تمام شد. نتیجه‌ها تقریبی‌اند و پیش‌بینی دور بعد نیستند."
