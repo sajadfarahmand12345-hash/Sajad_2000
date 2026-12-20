@@ -137,23 +137,26 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("Compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != Activity.RESULT_OK || data?.data == null) {
-            if (requestCode == requestCapture) status.text = "مجوز ضبط داده نشد."
+        if (requestCode == requestCapture) {
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                val serviceIntent = Intent(this, CaptureService::class.java).apply {
+                    action = CaptureService.ACTION_START
+                    putExtra(CaptureService.EXTRA_RESULT_CODE, resultCode)
+                    putExtra(CaptureService.EXTRA_DATA, data)
+                }
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+                status.text = "ضبط فعال است. بازی باید روی صفحه قابل مشاهده بماند."
+            } else {
+                status.text = "مجوز ضبط داده نشد."
+            }
             return
         }
+        if (resultCode != Activity.RESULT_OK || data?.data == null) return
         val uri = data.data!!
-        if (requestCode == requestCapture) {
-            val serviceIntent = Intent(this, CaptureService::class.java).apply {
-                action = CaptureService.ACTION_START
-                putExtra(CaptureService.EXTRA_RESULT_CODE, resultCode)
-                putExtra(CaptureService.EXTRA_DATA, data)
-            }
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
-            status.text = "ضبط فعال است. بازی باید روی صفحه قابل مشاهده بماند."
-        } else if (requestCode == requestVideo || requestCode == requestImage) {
+        if (requestCode == requestVideo || requestCode == requestImage) {
             try {
-                val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                contentResolver.takePersistableUriPermission(uri, flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val readFlag = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                contentResolver.takePersistableUriPermission(uri, readFlag)
             } catch (_: Exception) {}
             if (requestCode == requestVideo) videoUri = uri else imageUri = uri
             getSharedPreferences("archive", MODE_PRIVATE).edit()
